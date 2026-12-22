@@ -205,8 +205,19 @@ public class PlaygroundActivity extends Activity {
             }
             for(int i=0;i<a.nuts.length;i++)if((a.collected&(1<<i))==0){
                 float x=a.nuts[i][0],y=a.nuts[i][1]*DEPTH_SCALE-.23f+.04f*(float)Math.sin(a.clock*4+i);
-                oval(c,0xff9a4f26,x,y,.17f,.21f);oval(c,0xffffbd30,x,y,.14f,.18f);
-                oval(c,0xfffff8ad,x-.05f,y,.04f,.08f);oval(c,0xff804223,x,y-.14f,.185f,.083f);
+                double angle=a.clock*Math.PI*1.2+i*.73;
+                float side=(float)Math.sin(angle),front=(float)Math.cos(angle);
+                float width=(float)Math.sqrt(.23f+.77f*front*front);
+                c.save();c.translate(x,y);c.scale(width,1);
+                oval(c,0xff9a4f26,0,0,.17f,.21f);
+                oval(c,front>0?0xffffbd30:0xffffa324,0,0,.14f,.18f);
+                oval(c,0xffffda58,-.025f,0,.105f,.15f);
+                oval(c,0xffffffe0,.095f*side,-.01f,.018f+.029f*Math.abs(front),.074f);
+                oval(c,0xff804223,0,-.14f,.185f,.083f);
+                oval(c,0xffad6032,0,-.164f,.154f,.046f);
+                c.restore();
+                oval(c,0xff623d24,x+.027f*side,y-.225f,.023f,.047f);
+                oval(c,0xff347647,x+.087f*side,y-.26f,.025f+.057f*Math.abs(side),.036f);
             }
             for(int i=0;i<a.bugs.length;i++)if((a.kills&(1<<i))==0){
                 float x=a.bx(i),y=a.bugs[i][1]*DEPTH_SCALE;
