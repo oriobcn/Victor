@@ -14,15 +14,24 @@ public final class MotionControllerTest {
         check(m.x==sx && m.y==sy && m.heading==0 && m.lift==0, "initial look at camera");
         tick(m, 250);
         check(Math.hypot(m.x-sx,m.y-sy)>.02, "autonomous walk");
-        boolean pause=false;
-        for(int i=0;i<2000;i++){
+        boolean pause=false, sat=false, flew=false, secondChair=false;
+        float flightFirstX=0;
+        boolean flightStarted=false;
+        for(int i=0;i<4200;i++){
             m.tick(.02f,600,1100,2);
             check(m.lift==0,"autonomous jump or rebound");
             check(m.x>=0&&m.x<=1&&m.y>=0&&m.y<=1,"screen bounds");
             if(m.gait==0&&Math.abs(Math.sin(m.heading))<.01&&Math.cos(m.heading)>.99) pause=true;
+            if(m.scene==MotionController.Scene.SITTING && m.seated==1 && m.chair==1){if(flew)secondChair=true;else sat=true;}
+            if(m.scene==MotionController.Scene.FLY){
+                check(sat,"chair must precede rocket");
+                check(m.rocket==1 && m.riding==1,"rocket is mounted");
+                if(!flightStarted){flightFirstX=m.x;flightStarted=true;}
+                if(Math.abs(m.x-flightFirstX)>.09f)flew=true;
+            }
         }
-        check(pause,"pause and look forward");
-        m.setManual(true);
+        check(pause,"pause and look forward");check(sat && flew && secondChair,"chair, fly, repeat sequence");
+        m.setManual(true);check(m.chair==0&&m.rocket==0&&m.seated==0&&m.riding==0,"manual cancels props");
         sx=m.x; sy=m.y;
         tick(m,60);
         check(m.x==sx && m.y==sy,"manual idle drift");
@@ -41,6 +50,6 @@ public final class MotionControllerTest {
         m.setManual(false);check(!m.jump(),"no jump in automatic mode");
         sx=m.x;sy=m.y;
         tick(m,50);check(m.x==sx&&m.y==sy,"release resumes calm pause");
-        System.out.println("PASS: walking, camera pause, manual joystick, single jump and no rebound");
+        System.out.println("PASS: walking, camera pause, alternating chair/rocket, real flight, manual joystick and single jump without rebound");
     }
 }
