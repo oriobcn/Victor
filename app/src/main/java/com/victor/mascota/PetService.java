@@ -12,15 +12,15 @@ import java.util.*;
 public class PetService extends Service {
     private WindowManager wm;
     private PetView pet;
-    private Button toggle, jumpButton;
+    private Button toggle, jumpButton, surpriseButton;
     private Joystick joystick;
-    private WindowManager.LayoutParams petParams, toggleParams, joystickParams, jumpParams;
+    private WindowManager.LayoutParams petParams, toggleParams, joystickParams, jumpParams, surpriseParams;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final MotionController motion = new MotionController(new Random());
     private final Rect lastBounds = new Rect();
     private PowerManager power;
     private boolean active;
-    private long last;
+    private long last, lastPrefsCheck;
     private int size;
 
     @Override public IBinder onBind(Intent intent) { return null; }
@@ -46,6 +46,7 @@ public class PetService extends Service {
         wm = getSystemService(WindowManager.class);
         power = getSystemService(PowerManager.class);
         size = dp(178);
+        motion.setQuiet(getSharedPreferences("mascota", MODE_PRIVATE).getBoolean("quiet", false));
         try {
             pet = new PetView();
             petParams = params(size, size, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
@@ -58,6 +59,14 @@ public class PetService extends Service {
             toggle.setOnClickListener(v -> changeMode(!motion.manual));
             toggleParams = params(dp(94), dp(44), 0);
             wm.addView(toggle, toggleParams);
+            surpriseButton = controlButton("Sorpresa");
+            surpriseButton.setContentDescription("Pedir una nueva actividad a la mascota");
+            surpriseButton.setOnClickListener(v -> {
+                if (motion.manual) changeMode(false);
+                motion.surprise();
+            });
+            surpriseParams = params(dp(100), dp(44), 0);
+            wm.addView(surpriseButton, surpriseParams);
             placeControls(safeBounds());
             active = true;
             last = SystemClock.uptimeMillis();
@@ -122,6 +131,11 @@ public class PetService extends Service {
             toggleParams.y = b.top + dp(10);
             wm.updateViewLayout(toggle, toggleParams);
         }
+        if (surpriseButton != null) {
+            surpriseParams.x = Math.max(b.left, toggleParams.x - surpriseParams.width - dp(7));
+            surpriseParams.y = toggleParams.y;
+            wm.updateViewLayout(surpriseButton, surpriseParams);
+        }
         if (joystick != null) {
             joystickParams.x = b.left + dp(12);
             joystickParams.y = Math.max(b.top, b.bottom - joystickParams.height - dp(18));
@@ -174,6 +188,10 @@ public class PetService extends Service {
             if (!android.provider.Settings.canDrawOverlays(PetService.this)) { stopSelf(); return; }
 
             try {
+                if (now-lastPrefsCheck>1200) {
+                    lastPrefsCheck=now;
+                    motion.setQuiet(getSharedPreferences("mascota", MODE_PRIVATE).getBoolean("quiet", false));
+                }
                 Rect b = safeBounds();
                 if (!lastBounds.equals(b)) placeControls(b);
                 final int aw = Math.max(1, b.width() - size);
@@ -199,7 +217,7 @@ public class PetService extends Service {
     @Override public void onDestroy() {
         active = false;
         handler.removeCallbacksAndMessages(null);
-        remove(joystick); remove(jumpButton); remove(toggle); remove(pet);
+        remove(joystick); remove(jumpButton); remove(toggle); remove(surpriseButton); remove(pet);
         super.onDestroy();
     }
 
@@ -273,7 +291,7 @@ public class PetService extends Service {
         private static final int OUTLINE = 0xff713714;
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
         final ArrayList<Part> parts = new ArrayList<>();
-        private float sin, cos, scale, ox, oy;
+        private float sin, cos, scale, ox, oy, sway;
         PetView() { super(PetService.this); }
         final class Part {
             float x,y,z, r,ry, ex,ey,ez;
@@ -301,11 +319,12 @@ public class PetService extends Service {
         }
         float sx(float x,float z){
             float d=depth(x,z);
-            return ox+(x*cos+z*sin)*scale*(1+d*.08f);
+            return ox+sway+(x*cos+z*sin)*scale*(1+d*.08f);
         }
         float sy(float x,float y,float z){
             float d=depth(x,z), s=scale*(1+d*.08f);
-            return oy-(y+motion.lift+motion.riding*.48f-motion.seated*.40f)*s+d*s*.22f;
+            float rideHeight=motion.activity==MotionController.Activity.SKATE?.12f:.48f;
+            return oy-(y+motion.lift+motion.riding*rideHeight-motion.seated*.40f)*s+d*s*.22f;
         }
         int tint(int color,float amount){
             int r=Color.red(color),g=Color.green(color),b=Color.blue(color);
@@ -401,15 +420,137 @@ public class PetService extends Service {
             p.setColor(0xffffbd5b);c.drawRoundRect(-.66f,-.20f,-.51f,.20f,.035f,.035f,p);
             c.restoreToCount(layer);
         }
+        private void star(Canvas c,Paint p,float x,float y,float r,int color){
+            Path q=new Path();
+            for(int i=0;i<8;i++){
+                double a=Math.PI*i/4-Math.PI/2;
+                float rr=i%2==0?r:r*.35f;
+                float px=x+(float)Math.cos(a)*rr,py=y+(float)Math.sin(a)*rr;
+                if(i==0)q.moveTo(px,py);else q.lineTo(px,py);
+            }
+            q.close();p.setColor(color);c.drawPath(q,p);
+        }
+        private void miniProps(Canvas c,boolean front){
+            if(motion.mini<=.001f)return;
+            int layer=c.saveLayerAlpha(0,0,getWidth(),getHeight(),Math.round(255*motion.mini));
+            c.translate(ox,oy);c.scale(scale,scale);
+            Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+            p.setStrokeCap(Paint.Cap.ROUND);
+            float t=motion.miniProgress;
+            switch(motion.activity){
+                case SKATE:
+                    if(!front){
+                        p.setColor(0xff362539);c.drawRoundRect(-1.11f,-.21f,1.11f,-.04f,.09f,.09f,p);
+                        p.setColor(0xffffb03b);c.drawRoundRect(-1.04f,-.24f,1.04f,-.10f,.07f,.07f,p);
+                        for(float x:new float[]{-.69f,.69f}){
+                            p.setColor(0xff2e3b50);c.drawCircle(x,-.015f,.13f,p);
+                            p.setColor(0xff57ded1);c.drawCircle(x,-.015f,.072f,p);
+                        }
+                    }
+                    break;
+                case BUBBLES:
+                    if(!front){
+                        p.setColor(0xff2d677d);c.drawRoundRect(.98f,-.48f,1.29f,-.06f,.06f,.06f,p);
+                        p.setColor(0xff9de4ed);c.drawRoundRect(1.02f,-.43f,1.25f,-.12f,.045f,.045f,p);
+                        p.setColor(0xfffa8bab);c.drawRoundRect(1.02f,-.54f,1.25f,-.43f,.03f,.03f,p);
+                        p.setColor(0xfff08f5f);p.setStrokeWidth(.04f);p.setStyle(Paint.Style.STROKE);
+                        c.drawLine(.63f,-1.11f,.99f,-1.39f,p);c.drawCircle(1.05f,-1.45f,.13f,p);
+                        p.setStyle(Paint.Style.FILL);
+                    } else {
+                        int[] palette={0xff77e4f2,0xffffa4ce,0xfffae68a,0xffa7e8d0};
+                        for(int i=0;i<6;i++){
+                            float u=(t*2.15f+i*.17f)%1f;
+                            float x=1.05f+(float)Math.sin((u+i*.27f)*7)*.30f;
+                            float y=-1.42f-u*1.25f;
+                            float r=.09f+.07f*((i%3)/2f);
+                            p.setColor(0x407fdcf0);c.drawCircle(x,y,r,p);
+                            p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.025f);p.setColor(palette[i%4]);c.drawCircle(x,y,r,p);
+                            p.setStyle(Paint.Style.FILL);p.setColor(0xfff8fffe);c.drawCircle(x-r*.28f,y-r*.38f,r*.20f,p);
+                        }
+                    }
+                    break;
+                case DANCE:
+                    if(front){
+                        for(int i=0;i<4;i++){
+                            float u=(t*2+i*.25f)%1f;
+                            float x=(i%2==0?-1:1)*(.85f+.35f*u);
+                            float y=-.82f-u*1.65f;
+                            p.setColor(i%2==0?0xffffa64b:0xff5fe2ce);
+                            c.drawOval(x-.10f,y-.07f,x+.08f,y+.06f,p);
+                            p.setStrokeWidth(.048f);c.drawLine(x+.065f,y,x+.065f,y-.27f,p);
+                            c.drawLine(x+.065f,y-.27f,x+.19f,y-.22f,p);
+                        }
+                        star(c,p,-.97f,-2.36f,.15f,0xffffdf7b);
+                        star(c,p,1.10f,-1.96f,.12f,0xfff79abc);
+                    }
+                    break;
+                case TELESCOPE:
+                    if(!front){
+                        p.setColor(0xff78563b);p.setStrokeWidth(.082f);
+                        c.drawLine(1.00f,-.85f,.74f,0,p);c.drawLine(1.00f,-.85f,1.28f,0,p);
+                        c.drawLine(1.00f,-.85f,1.01f,-.04f,p);
+                        c.save();c.translate(1.02f,-1.22f);c.rotate(-38);
+                        p.setColor(0xff825030);c.drawRoundRect(-.46f,-.18f,.59f,.18f,.09f,.09f,p);
+                        p.setColor(0xffffbe60);c.drawRoundRect(-.42f,-.14f,.55f,.14f,.07f,.07f,p);
+                        p.setColor(0xff1d6572);c.drawRoundRect(.30f,-.19f,.60f,.19f,.065f,.065f,p);
+                        p.setColor(0xff93e4eb);c.drawOval(.46f,-.12f,.59f,.12f,p);
+                        p.setColor(0xff1d6572);c.drawRoundRect(-.49f,-.10f,-.33f,.10f,.05f,.05f,p);
+                        c.restore();
+                    } else {
+                        for(int i=0;i<3;i++){
+                            float r=.065f+.045f*(.5f+.5f*(float)Math.sin(t*18+i*2));
+                            star(c,p,1.20f+i*.13f,-2.32f-i*.22f,r,0xffffdc7e);
+                        }
+                    }
+                    break;
+                case NAP:
+                    if(!front){
+                        p.setColor(0xff674f86);c.drawOval(-.86f,-.32f,.86f,.08f,p);
+                        p.setColor(0xffb49ae8);c.drawOval(-.80f,-.35f,.80f,.02f,p);
+                        p.setColor(0xffdbc8ff);c.drawOval(-.64f,-.34f,.52f,-.20f,p);
+                    }else{
+                        p.setColor(0xfffbe39a);c.drawCircle(.98f,-2.48f,.19f,p);
+                        p.setColor(0xfff7ce77);c.drawCircle(.94f,-2.51f,.11f,p);
+                        star(c,p,1.31f,-2.25f,.095f,0xffa9e3ed);
+                    }
+                    break;
+                case PRESENT:
+                    if(!front){
+                        float open=Math.min(1,Math.max(0,(t-.18f)*4.5f));
+                        p.setColor(0xff86503d);c.drawRoundRect(.65f,-.64f,1.40f,-.05f,.055f,.055f,p);
+                        p.setColor(0xffec6a87);c.drawRoundRect(.69f,-.60f,1.36f,-.08f,.04f,.04f,p);
+                        p.setColor(0xffffd168);c.drawRect(.99f,-.60f,1.10f,-.08f,p);
+                        c.save();c.translate(.98f,-.63f-.38f*open);c.rotate(-20*open);
+                        p.setColor(0xffb74162);c.drawRoundRect(-.42f,-.14f,.45f,.04f,.04f,.04f,p);
+                        p.setColor(0xffffbd5c);c.drawRoundRect(-.06f,-.16f,.06f,.05f,.025f,.025f,p);
+                        p.setColor(0xffffd572);c.drawOval(-.24f,-.26f,0,-.12f,p);c.drawOval(0,-.26f,.24f,-.12f,p);
+                        c.restore();
+                    } else if(t>.18f&&t<.86f){
+                        float u=(t-.18f)/.68f;
+                        for(int i=0;i<8;i++){
+                            float a=(float)(i*Math.PI/4);
+                            float xx=1.0f+(float)Math.cos(a)*u*.65f, yy=-.87f-(float)Math.sin(a)*u*.7f-u*.72f;
+                            star(c,p,xx,yy,.12f*(1-u)+.035f,i%2==0?0xffffd16a:0xff57e2c7);
+                        }
+                    }
+                    break;
+                default:break;
+            }
+            c.restoreToCount(layer);
+        }
         @Override protected void onDraw(Canvas c){
             scale=getWidth()/3.6f;ox=getWidth()/2f;oy=getHeight()*.86f;
+            boolean dancing=motion.activity==MotionController.Activity.DANCE;
+            boolean napping=motion.activity==MotionController.Activity.NAP;
+            float dance=dancing?(float)Math.sin(motion.miniProgress*Math.PI*8)*motion.mini:0;
+            sway=dance*scale*.10f;
             sin=(float)Math.sin(motion.heading);cos=(float)Math.cos(motion.heading);
             parts.clear();
-            float step=(float)Math.sin(motion.phase)*motion.gait;
+            float step=(float)Math.sin(motion.phase)*motion.gait+dance*.55f;
             for(int side:new int[]{-1,1}){
                 float k=step*side;
                 float pose=Math.max(motion.seated,motion.riding);
-                float foot=.13f+Math.max(0,k)*.17f+.38f*pose;
+                float foot=.13f+Math.max(0,k)*.17f+.38f*motion.seated+.03f*motion.riding;
                 float hipX=side*(.23f+.16f*motion.riding);
                 float footZ=k*.43f*(1-pose)+.43f*pose;
                 if(pose>.001f){
@@ -418,8 +559,12 @@ public class PetService extends Service {
                     limb(hipX,kneeY,.31f*pose,hipX,foot,footZ,.12f,DARK_FUR);
                 }else limb(hipX,.65f,0,hipX,foot,footZ,.12f,DARK_FUR);
                 ball(hipX,foot,footZ+.1f,.19f,.105f,DARK_FUR);
-                limb(side*.35f,1.12f,0,side*.52f,.83f,-k*.32f,.11f,FUR);
-                ball(side*.52f,.82f,-k*.32f,.12f,.135f,DARK_FUR);
+                float gesture=dancing?(.38f+side*dance*.32f)*motion.mini:0;
+                if(side==1&&(motion.activity==MotionController.Activity.BUBBLES||motion.activity==MotionController.Activity.TELESCOPE||motion.activity==MotionController.Activity.PRESENT))
+                    gesture=.42f*motion.mini;
+                float handX=side*(.52f+gesture*.23f),handY=.83f+gesture;
+                limb(side*.35f,1.12f,0,handX,handY,-k*.32f,.11f,FUR);
+                ball(handX,handY,-k*.32f,.12f,.135f,DARK_FUR);
             }
             // Ringed tail in warm orange and butter cream, keeping the original curved silhouette.
             for(int i=0;i<9;i++){
@@ -438,8 +583,8 @@ public class PetService extends Service {
                 ball(side*.38f,1.98f,0,.19f,.19f,DARK_FUR);
                 ball(side*.38f,1.98f,.12f,.115f,.12f,INNER_EAR);
                 ball(side*.21f,1.65f,.43f,.14f,.155f,CREAM);
-                detail(side*.21f,1.65f,.56f,.071f,.086f,EYE);
-                detail(side*.21f-.018f,1.682f,.635f,.021f,.024f,Color.WHITE);
+                detail(side*.21f,1.65f,.56f,.071f,napping&&motion.seated>.5f?.016f:.086f,EYE);
+                if(!napping||motion.seated<=.5f)detail(side*.21f-.018f,1.682f,.635f,.021f,.024f,Color.WHITE);
             }
             ball(0,1.90f,.29f,.125f,.15f,CREAM);
             ball(0,1.46f,.43f,.265f,.157f,CREAM);
@@ -451,8 +596,10 @@ public class PetService extends Service {
                 c.drawOval(ox-scale*.62f,oy-2,ox+scale*.62f,oy+scale*.11f,paint);
             chairBack(c);
             rocketCraft(c);
+            miniProps(c,false);
             parts.sort(Comparator.comparingDouble(this::depth));
             for(Part part:parts) drawPart(c,part);
+            miniProps(c,true);
             paint.setShader(null);
         }
     }

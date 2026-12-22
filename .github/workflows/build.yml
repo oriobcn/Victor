@@ -33,11 +33,3 @@ jobs:
         with:
           name: MascotaViva-APK
           path: app/build/outputs/apk/debug/*.apk
-      - name: Preparar herramienta de firma local
-        run: |
-          mkdir -p signing-tool
-          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" signing-tool/apksigner.jar
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MascotaViva-SigningTool
-          path: signing-tool/apksigner.jar

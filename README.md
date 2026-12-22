@@ -1,12 +1,14 @@
-# Mascota Viva 0.4
+# Mascota Viva 0.5
 
-Mascota flotante para Android 8 o posterior. Concede el permiso de superposición y pulsa Iniciar mascota. Pasea lentamente por la pantalla, se detiene, se gira hacia ti y vuelve a caminar. Después de caminar, alterna entre sentarse en una silla y montar en un cohete que vuela y aterriza. Sin rebotes ni saltos automáticos durante el paseo.
+Compañera flotante de escritorio para Android 8 o posterior. Pasea lentamente, se detiene y mira al frente. Alterna ocho momentos sin repetir uno antes de completar la ronda: silla, cohete, skate, burbujas, baile, telescopio, siesta y regalo.
 
-- Control: activa el joystick situado abajo a la izquierda y el botón Saltar abajo a la derecha.
-- El salto es único y termina al aterrizar. No se repite por mantener pulsado el botón.
-- Soltar: oculta los controles y recupera el paseo autónomo.
-- Detener mascota desde la app o la notificación.
+- Sorpresa: inicia otra actividad a petición.
+- Control: activa joystick inferior izquierdo y Saltar inferior derecho.
+- Soltar: vuelve al paseo automático.
+- Modo tranquilo en la app: paseo sin escenas espontáneas; Sorpresa continúa disponible.
+- El salto manual no rebota. Los viajes en cohete y skate terminan suavemente.
+- Detener mascota desde la app o notificación.
 
-Mantiene el personaje proyectado original, ahora con pelaje naranja, crema, detalles turquesa y contornos definidos a resolución nativa. No contiene los minijuegos de Paseante 1.19 (son otro proyecto). No accede a mensajes, iconos ni capturas de pantalla.
+No lee mensajes, iconos ni capturas. No requiere red. El motor de animación se detiene mientras la pantalla está apagada. Pruebas sobre dispositivo físico pendientes.
 
-Compilación: Gradle 8.9, Java 17 y Android SDK 35 con `gradle assembleDebug`. Pruebas sobre dispositivo físico pendientes.
+Compilación: Gradle 8.9, Java 17 y Android SDK 35 con gradle assembleDebug.
