@@ -176,6 +176,17 @@ public class PlaygroundActivity extends Activity {
                 oval(c,0xff884122,x,y-.115f,.192f,.093f);oval(c,0xffb76a2a,x,y-.15f,.15f,.043f);
                 oval(c,0xff398055,x+.07f,y-.235f,.096f,.044f);
             }
+            for(int i=0;i<q.dust.length;i++)if(q.dust[i]>0){
+                float t=1-q.dust[i]/.46f;
+                for(int j=0;j<12;j++){
+                    int k=j/2;
+                    float x=q.dustX[i]+(j%2==0?1:-1)*(.04f+t*(.24f+.15f*k));
+                    float y=-.13f-t*(1.12f-.16f*k)-.13f*(float)Math.sin(t*3.14f);
+                    float r=(.21f-.018f*k)*(1-t)*(1+2*t);
+                    oval(c,0xffcb9464,x,y,r,r*.86f);
+                    oval(c,k%2==0?0xffffedc5:0xfff9d79c,x,y-r*.18f,r*.94f,r*.79f);
+                }
+            }
             for(int i=0;i<q.dead.length;i++)if(!q.dead[i]){
                 float x=q.bug(i),y=-.235f+.025f*(float)Math.sin(q.clock*12);
                 for(int j=-1;j<=1;j++)oval(c,0xff372a4b,x+j*.255f,-.062f,.096f,.069f);

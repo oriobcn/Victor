@@ -176,13 +176,14 @@ final class Quest extends Trail {
         for(float[] a:ledges[n])nuts[i++]=new float[]{a[0],a[1]+.55f};
         for(float[] a:route)nuts[i++]=new float[]{(a[0]+a[1])/2,a[2]+.55f};
         for(float a:new float[]{2.1f,3.3f,32})nuts[i++]=new float[]{a,.55f};
-        dead=new boolean[patrols[n].length];used=new boolean[boxes[n].length];respawn();immunity=0;
+        dead=new boolean[patrols[n].length];dust=new float[dead.length];dustX=new float[dead.length];used=new boolean[boxes[n].length];respawn();immunity=0;
     }
     void respawn(){
         x=checkpoint==0?1.1f:route[checkpoint-1][1]-.5f;h=super.floor(x);
         vx=vy=canopy=gait=landing=airTime=flash=0;grip=-1;heading=1.5708f;
         state=State.GROUND;immunity=1.8f;input(0,0);
     }
+    float[] dust,dustX;
     float bug(int i){return patrols[level][i]+.79f*(float)Math.sin(clock*(1.4f+level*.24f)+i);}
     float support(float px,float limit){
         float base=super.floor(px);
@@ -201,6 +202,7 @@ final class Quest extends Trail {
     @Override void tick(float elapsed){
         if(finished||failed||cleared)return;
         float dt=Math.min(.05f,elapsed);immunity=Math.max(0,immunity-dt);flash=Math.max(0,flash-dt);
+        for(int k=0;k<dust.length;k++)dust[k]=Math.max(0,dust[k]-dt);
         float prev=h;super.tick(dt);
         if(state==State.CLIMB)return;
         if(vy<=0){
@@ -222,7 +224,7 @@ final class Quest extends Trail {
         for(int i=0;i<dead.length;i++){
             if(dead[i]||Math.abs(x-bug(i))>.58f||h>.53f)continue;
             if(prev>=.39f&&vy<0){
-                dead[i]=true;state=State.JUMP;vy=4.8f;h=.55f;canopy=0;reward(x,h,3);
+                dust[i]=.46f;dustX[i]=bug(i);dead[i]=true;state=State.JUMP;vy=4.8f;h=.55f;canopy=0;reward(x,h,3);
             }else if(immunity<=0){
                 if(--hearts==0){failed=true;state=State.GROUND;}else respawn();
                 return;

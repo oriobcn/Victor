@@ -51,7 +51,7 @@ public final class PlaygroundPhysicsTest {
         Quest q=new Quest();
         q.x=2.8f;q.hearts=2;q.action();tick(q,17);check(q.used[0]&&q.hearts==3,"flower reward");
         q.load(0);q.x=q.bug(0);q.h=.58f;q.vy=-4;q.state=PlaygroundPhysics.State.JUMP;tick(q,1);
-        check(q.dead[0]&&q.vy>0,"stomp");
+        check(q.dead[0]&&q.vy>0&&q.dust[0]>0,"stomp");
         q.load(0);q.x=q.bug(0);tick(q,1);check(q.hearts==2,"side damage");
         for(int level=0;level<3;level++){
             q.load(level);
