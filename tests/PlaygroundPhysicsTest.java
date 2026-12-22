@@ -4,7 +4,7 @@ public final class PlaygroundPhysicsTest {
     static void tick(PlaygroundPhysics p,int n){for(int i=0;i<n;i++)p.tick(.02f);}
     public static void main(String[] args){
         Park park=new Park();
-        park.input(0,-1);tick(park,95);park.action();tick(park,100);
+        park.input(0,-1);tick(park,95);park.action();tick(park,53);check(park.pulling&&!park.action(),"grip");park.input(0,0);tick(park,55);check(park.edge()==1&&!park.pulling,"stand");
         check(park.keys==1,"summit key");
         park.input(0,0);park.action();tick(park,150);
         park.x=13;park.z=10;park.vz=0;tick(park,20);

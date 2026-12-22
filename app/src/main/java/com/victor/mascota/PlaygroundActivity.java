@@ -32,9 +32,11 @@ public class PlaygroundActivity extends Activity {
                 default:label=world.nearWall()?"Trepar":"Saltar";text=world.nearWall()?"Pulsa Trepar para agarrarte":"Acércate a la pared para trepar";
             }
             text=park.guide();
+            if(park.pulling)label="Subiendo";
+            if(park.edge()>=1)label="Lanzarse";
             if(park.over||park.won)label="Repetir";
             if(!label.contentEquals(action.getText()))action.setText(label);
-            action.setEnabled(park.over||park.won||(world.state!=PlaygroundPhysics.State.JUMP&&world.state!=PlaygroundPhysics.State.CHUTE));
+            action.setEnabled(!park.pulling&&(park.over||park.won||(world.state!=PlaygroundPhysics.State.JUMP&&world.state!=PlaygroundPhysics.State.CHUTE)));
             if(!text.contentEquals(hint.getText()))hint.setText(text);
             stage.invalidate();stage.postOnAnimation(this);
         }
@@ -246,13 +248,22 @@ public class PlaygroundActivity extends Activity {
             fill(c,0xff548f65,0,Math.max(0,worldY(0)),w,h);
             parkArt(c);
             float gx=worldX(world.x),gy=worldY(world.z),alt=verticalScale()*world.h;
+            float rim=park.edge();
+            float plant=Math.min(1,rim*1.65f);if(world.state==PlaygroundPhysics.State.FREEFALL&&world.h>=Park.WALL_HEIGHT)plant=Math.max(0,1-world.airTime*6);
+            float top=worldY(PlaygroundPhysics.WALL_FRONT)-verticalScale()*PlaygroundPhysics.WALL_HEIGHT;
+            gy-=plant*(unit()*.1564f+dp(5));
             float shadow=petSize*(.18f-.055f*Math.min(1,world.h));
-            p.setColor(0xff799c69);c.drawOval(gx-shadow,gy-dp(4),gx+shadow,gy+dp(7),p);
-            pose.heading=world.heading;pose.phase=world.phase;pose.gait=world.gait;pose.animationClock=world.clock;
-            pose.landing=world.landing;pose.climbPose=world.state==PlaygroundPhysics.State.CLIMB?1:0;
+            float sy=rim>.65f?top-dp(4):worldY(world.z);
+            p.setColor(rim>.65f?0xff97643b:0xff799c69);c.drawOval(gx-shadow,sy-dp(4),gx+shadow,sy+dp(7),p);
+            pose.heading=world.state==PlaygroundPhysics.State.CLIMB?world.heading-rim*.36f:world.heading;
+            squirrel.rim=rim;
+            squirrel.fall=Math.min(1,Math.max(0,(1-world.vy)*.38f));
+            squirrel.handLevel=(gy-alt-top)*3.6f/petSize;
+            pose.phase=world.phase;pose.gait=world.gait;pose.animationClock=world.clock;
+            pose.landing=world.landing;pose.climbPose=world.state==PlaygroundPhysics.State.CLIMB?1-Math.max(0,(rim-.65f)/.35f):0;
             pose.activity=world.state==PlaygroundPhysics.State.CHUTE||world.canopy>.001f?MotionController.Activity.PARACHUTE:MotionController.Activity.NONE;
             pose.scene=world.state==PlaygroundPhysics.State.CHUTE?MotionController.Scene.PARACHUTE_DROP:MotionController.Scene.PARACHUTE_LAND;
-            pose.parachute=world.canopy;squirrel.externalAirPose=(world.state==PlaygroundPhysics.State.JUMP||world.state==PlaygroundPhysics.State.FREEFALL)?.74f:0;
+            pose.parachute=world.canopy;squirrel.externalAirPose=(world.state==PlaygroundPhysics.State.JUMP||world.state==PlaygroundPhysics.State.FREEFALL)?1:0;
             c.save();c.translate(gx-petSize/2f,gy-alt-petSize+dp(1));squirrel.draw(c);c.restore();
         }
     }

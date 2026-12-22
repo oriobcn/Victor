@@ -469,7 +469,11 @@ public class PetService extends Service {
         private final float[][] grips=new float[2][3], feet=new float[2][3];
         private final MotionController motion;
         private final PetService owner;
-        float externalAirPose;
+        float externalAirPose,rim,handLevel,fall;
+        private float easeRim(float start,float end){
+            float v=Math.max(0,Math.min(1,(rim-start)/(end-start)));
+            return v*v*(3-2*v);
+        }
         PetView(Context context,MotionController motion,PetService owner) { super(context);this.motion=motion;this.owner=owner; }
         private int dp(float value){return Math.round(value*getResources().getDisplayMetrics().density);}
         final class Part {
@@ -1265,7 +1269,10 @@ public class PetService extends Service {
             breath=(float)Math.sin(motion.animationClock*3.4f)*.009f*(1-ride);
             bob=(.012f*(float)Math.cos(motion.phase*2)*walk-.065f*motion.landing)*(1-ride);
             lean=motion.turnLean*(1-.82f*ride)+dance*.06f+airSwing*.095f;
-            float pitch=(bike||scooter?.10f*ride:0)+.04f*walk;
+            float grip=easeRim(0,.10f)*(1-easeRim(.56f,.92f));
+            float crouch=easeRim(.22f,.58f)*(1-easeRim(.66f,1));
+            float air=externalAirPose*(1-para);
+            float pitch=(bike||scooter?.10f*ride:0)+.04f*walk+.26f*crouch+.1f*motion.landing;
             for(int side:new int[]{-1,1}){
                 float a=motion.phase+(side==1?0:(float)Math.PI);
                 float stride=MotionController.stepForward(a)*walk/MotionController.STEP_SPAN;
@@ -1308,6 +1315,16 @@ public class PetService extends Service {
                 float reach=(float)Math.sin(a);
                 fy=mix(fy,.22f+.24f*Math.max(0,reach),climb);
                 fz=mix(fz,.43f,climb);ky=mix(ky,.48f+.12f*Math.max(0,reach),climb);kz=mix(kz,.36f,climb);
+                float knee=easeRim(side>0?.19f:.48f,side>0?.48f:.76f)*(1-easeRim(.75f,1));
+                kx+=side*.13f*knee;
+                ky=mix(ky,Math.min(.83f,handLevel-.05f),knee);
+                kz=mix(kz,.64f,knee);
+                fy=mix(fy,Math.max(.11f,handLevel-.14f),knee);
+                fz=mix(fz,side>0?.18f:-.13f,knee);
+                hy+=.17f*crouch;
+                fy=mix(fy,.36f-.23f*fall+.08f*side,air);
+                fz=mix(fz,.09f+side*(.29f-.13f*fall),air);
+                ky=mix(ky,.56f-.22f*fall+.08f*side,air);
                 float flutter=(float)Math.sin(motion.animationClock*4.2f+side*1.25f);
                 fy=mix(fy,.19f+.045f*side+.045f*flutter,para);fz=mix(fz,.24f+.075f*flutter,para);
                 ky=mix(ky,.46f+.035f*flutter,para);kz=mix(kz,.35f+.055f*flutter,para);
@@ -1344,6 +1361,15 @@ public class PetService extends Service {
                 }
                 handX=mix(handX,side*.28f,climb);handY=mix(handY,1.48f-.36f*reach,climb);
                 handZ=mix(handZ,.60f,climb);elbowY=mix(elbowY,1.25f-.17f*reach,climb);elbowZ=mix(elbowZ,.32f,climb);
+                handX=mix(handX,side*.4f,grip);
+                handY=mix(handY,handLevel-.14f,grip);
+                handZ=mix(handZ,.68f,grip);
+                elbowY=mix(elbowY,.62f+.37f*handLevel,grip);
+                elbowX=mix(elbowX,side*.59f,grip);
+                handX=mix(handX,side*(.42f+.38f*fall),air);
+                handY=mix(handY,1.52f-.45f*fall+.19f*side*(1-fall),air);
+                elbowY=mix(elbowY,1.29f-.23f*fall,air);
+                handZ+=.27f*motion.landing;handY-=.21f*motion.landing;
                 float tug=(float)Math.sin(motion.animationClock*3.1f+side*1.1f);
                 handX=mix(handX,side*(.49f+.031f*tug),para);
                 handY=mix(handY,1.47f+.12f*tug,para);handZ=mix(handZ,.10f+.055f*tug+.31f*Math.abs(sin),para);

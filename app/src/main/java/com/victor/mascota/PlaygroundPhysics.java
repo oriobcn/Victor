@@ -259,16 +259,31 @@ final class Park extends PlaygroundPhysics {
         return "♥♥♥".substring(0,hp)+"   "+keys+"/3 llaves   "+coins+"/20   "+"→↘↓↙←↖↑↗".charAt((dir+8)%8)+(i==3?" Cofre":"");
     }
     @Override boolean action(){
+        if(pulling)return false;
         if(over||won){
             x=5;z=4.4f;state=State.GROUND;h=vx=vz=vy=canopy=safe=dust=0;
             keys=coins=mask=kills=collected=0;hp=3;locked=won=over=false;return true;
         }
         return super.action();
     }
+    static final float GRAB=1.36f;
+    boolean pulling;
+    float edge(){return state==State.CLIMB?Math.max(0,Math.min(1,(h-GRAB)/(WALL_HEIGHT-GRAB))):0;}
     int collected;
     @Override void tick(float elapsed){
         if(won||over)return;
-        float old=h;super.tick(elapsed);
+        float old=h;
+        float stickX=inputX,stickZ=inputZ;
+        if(pulling){
+            inputX=0;inputZ=edge()<.35f?-.95f:edge()<.65f?-.63f:-.86f;
+        }
+        super.tick(elapsed);
+        inputX=stickX;inputZ=stickZ;
+        if(state==State.CLIMB){
+            if(old<GRAB&&h>=GRAB)pulling=true;
+            if(h>=WALL_HEIGHT)pulling=false;
+            if(edge()>0)heading=3.14159f-Math.min(1,edge()*3)*1.14f;
+        }
         safe=Math.max(0,safe-elapsed);dust=Math.max(0,dust-elapsed);
         if(state==State.GROUND){
             for(float[] pad:pads)if(distance(pad)<.54f){state=State.FREEFALL;vy=5.9f;h=.01f;airTime=0;break;}
