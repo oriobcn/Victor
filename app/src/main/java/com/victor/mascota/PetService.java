@@ -45,12 +45,12 @@ public class PetService extends Service {
         if (!android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY; }
         wm = getSystemService(WindowManager.class);
         power = getSystemService(PowerManager.class);
-        size = dp(112);
+        size = dp(128);
         try {
             pet = new PetView();
             petParams = params(size, size, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
             petParams.alpha = Build.VERSION.SDK_INT >= 31 ?
-                    Math.min(.75f, getSystemService(android.hardware.input.InputManager.class).getMaximumObscuringOpacityForTouch()) : .75f;
+                    Math.min(.8f, getSystemService(android.hardware.input.InputManager.class).getMaximumObscuringOpacityForTouch()) : 1f;
             wm.addView(pet, petParams);
 
             toggle = controlButton("Control");
@@ -74,7 +74,8 @@ public class PetService extends Service {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL |
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN |
-                WindowManager.LayoutParams.FLAG_SPLIT_TOUCH | extra, PixelFormat.TRANSLUCENT);
+                WindowManager.LayoutParams.FLAG_SPLIT_TOUCH |
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED | extra, PixelFormat.TRANSLUCENT);
         p.gravity = Gravity.TOP | Gravity.LEFT;
         return p;
     }
@@ -261,55 +262,133 @@ public class PetService extends Service {
         }
     }
 
-    /** Existing projected 3D mascot, with idle stance and a single manual jump. */
+    /** Colorful projected mascot; all contours are drawn at native screen resolution. */
     private final class PetView extends View {
-        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        final ArrayList<Ball> balls = new ArrayList<>();
+        private static final int FUR = 0xffed8038;
+        private static final int DARK_FUR = 0xff9c401e;
+        private static final int CREAM = 0xffffe8bf;
+        private static final int INNER_EAR = 0xfffb9683;
+        private static final int EYE = 0xff24191b;
+        private static final int SCARF = 0xff14b6ae;
+        private static final int OUTLINE = 0xff713714;
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
+        final ArrayList<Part> parts = new ArrayList<>();
+        private float sin, cos, scale, ox, oy;
         PetView() { super(PetService.this); }
-        final class Ball {
-            float x,y,z,r,ry; int color;
-            Ball(float a,float b,float d,float e,float f,int g){ x=a;y=b;z=d;r=e;ry=f;color=g; }
+        final class Part {
+            float x,y,z, r,ry, ex,ey,ez;
+            int color;
+            boolean capsule, line;
+            Part(float a,float b,float d,float e,float f,int g,boolean edge){
+                x=a;y=b;z=d;r=e;ry=f;color=g;line=edge;
+            }
         }
-        void ball(float x,float y,float z,float r,float ry,int col){ balls.add(new Ball(x,y,z,r,ry,col)); }
+        void ball(float x,float y,float z,float r,float ry,int col){
+            parts.add(new Part(x,y,z,r,ry,col,true));
+        }
+        void detail(float x,float y,float z,float r,float ry,int col){
+            parts.add(new Part(x,y,z,r,ry,col,false));
+        }
         void limb(float x,float y,float z,float a,float b,float d,float r,int col){
-            for(int i=0;i<=7;i++){ float t=i/7f; ball(x+(a-x)*t,y+(b-y)*t,z+(d-z)*t,r,r,col); }
+            Part part = new Part(x,y,z,r,r,col,true);
+            part.capsule=true;part.ex=a;part.ey=b;part.ez=d;
+            parts.add(part);
         }
-        float depth(Ball b){ return (float)(-b.x*Math.sin(motion.heading)+b.z*Math.cos(motion.heading)); }
+        float depth(float x,float z){ return -x*sin+z*cos; }
+        float depth(Part p){
+            if (p.capsule) return (depth(p.x,p.z)+depth(p.ex,p.ez))*.5f;
+            return depth(p.x,p.z);
+        }
+        float sx(float x,float z){
+            float d=depth(x,z);
+            return ox+(x*cos+z*sin)*scale*(1+d*.08f);
+        }
+        float sy(float x,float y,float z){
+            float d=depth(x,z), s=scale*(1+d*.08f);
+            return oy-(y+motion.lift)*s+d*s*.22f;
+        }
+        int tint(int color,float amount){
+            int r=Color.red(color),g=Color.green(color),b=Color.blue(color);
+            if(amount>0){r=Math.round(r+(255-r)*amount);g=Math.round(g+(255-g)*amount);b=Math.round(b+(255-b)*amount);}
+            else{float k=1+amount;r=Math.round(r*k);g=Math.round(g*k);b=Math.round(b*k);}
+            return Color.rgb(r,g,b);
+        }
+        void drawPart(Canvas c,Part p){
+            float d=depth(p),s=scale*(1+d*.08f);
+            float cx=sx(p.x,p.z),cy=sy(p.x,p.y,p.z);
+            float edge=Math.max(.85f,dp(.9f));
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.FILL);
+            if(p.capsule){
+                float ex=sx(p.ex,p.ez),ey=sy(p.ex,p.ey,p.ez);
+                paint.setStrokeCap(Paint.Cap.ROUND);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(p.r*s*2+edge*2);
+                paint.setColor(OUTLINE);c.drawLine(cx,cy,ex,ey,paint);
+                paint.setStrokeWidth(p.r*s*2);
+                paint.setColor(p.color);c.drawLine(cx,cy,ex,ey,paint);
+                paint.setStyle(Paint.Style.FILL);
+                return;
+            }
+            float rx=p.r*s,ry=p.ry*s;
+            // Thin warm outlines remain sharp against light or dark wallpaper.
+            RectF oval=new RectF(cx-rx,cy-ry,cx+rx,cy+ry);
+            if(p.line&&rx>edge*2){
+                paint.setColor(p.color==CREAM?tint(CREAM,-.28f):OUTLINE);
+                c.drawOval(cx-rx-edge,cy-ry-edge,cx+rx+edge,cy+ry+edge,paint);
+            }
+            if(p.color==EYE||!p.line){
+                paint.setColor(p.color);
+            } else {
+                // Short, warm tonal range rather than the old grey/black gradient.
+                paint.setShader(new LinearGradient(cx,cy-ry,cx,cy+ry,
+                    new int[]{tint(p.color,.28f),p.color,tint(p.color,-.19f)},
+                    new float[]{0,.48f,1},Shader.TileMode.CLAMP));
+            }
+            c.drawOval(oval,paint);
+            paint.setShader(null);
+        }
         @Override protected void onDraw(Canvas c){
-            float scale=getWidth()/3.6f, ox=getWidth()/2f, oy=getHeight()*.85f;
-            balls.clear();
-            int dark=0xff42454f, white=0xfff0eee3;
+            scale=getWidth()/3.6f;ox=getWidth()/2f;oy=getHeight()*.86f;
+            sin=(float)Math.sin(motion.heading);cos=(float)Math.cos(motion.heading);
+            parts.clear();
             float step=(float)Math.sin(motion.phase)*motion.gait;
             for(int side:new int[]{-1,1}){
-                float k=step*side;
-                limb(side*.23f,.65f,0,side*.23f,.13f+Math.max(0,k)*.17f,k*.43f,.12f,dark);
-                ball(side*.23f,.13f+Math.max(0,k)*.17f,k*.43f+.1f,.17f,.11f,dark);
-                limb(side*.35f,1.12f,0,side*.51f,.83f,-k*.32f,.11f,dark);
+                float k=step*side, foot=.13f+Math.max(0,k)*.17f;
+                limb(side*.23f,.65f,0,side*.23f,foot,k*.43f,.12f,DARK_FUR);
+                ball(side*.23f,foot,k*.43f+.1f,.19f,.105f,DARK_FUR);
+                limb(side*.35f,1.12f,0,side*.52f,.83f,-k*.32f,.11f,FUR);
+                ball(side*.52f,.82f,-k*.32f,.12f,.135f,DARK_FUR);
             }
-            for(int i=0;i<12;i++){
-                float t=i/11f;
-                ball(0,.65f+t*1.18f,-.35f-t*.72f,.17f+.16f*(float)Math.sin(t*Math.PI),.23f,dark);
-                ball(0,.7f+t*1.18f,-.32f-t*.72f,.09f,.12f,white);
+            // Ringed tail in warm orange and butter cream, keeping the original curved silhouette.
+            for(int i=0;i<9;i++){
+                float t=i/8f;
+                float r=.17f+.16f*(float)Math.sin(t*Math.PI);
+                ball(0,.65f+t*1.18f,-.35f-t*.72f,r,.23f,
+                    i==8?DARK_FUR:(i%4<2?FUR:0xffe6a650));
             }
-            ball(0,.94f,0,.4f,.48f,dark); ball(0,.9f,.28f,.25f,.31f,white);
-            ball(0,1.59f,0,.52f,.46f,dark);
+            ball(0,.94f,0,.4f,.48f,FUR);
+            ball(0,.9f,.28f,.25f,.31f,CREAM);
+            // A small turquoise collar provides a clear, vivid accent.
+            ball(0,1.27f,.10f,.37f,.105f,SCARF);
+            ball(.14f,1.21f,.31f,.10f,.14f,SCARF);
+            ball(0,1.59f,0,.52f,.46f,FUR);
             for(int side:new int[]{-1,1}){
-                ball(side*.38f,1.98f,0,.19f,.19f,dark); ball(side*.38f,1.98f,.12f,.1f,.11f,0xffcf9ba9);
-                ball(side*.21f,1.65f,.43f,.12f,.15f,white); ball(side*.21f,1.65f,.54f,.06f,.08f,0xff15151b);
+                ball(side*.38f,1.98f,0,.19f,.19f,DARK_FUR);
+                ball(side*.38f,1.98f,.12f,.115f,.12f,INNER_EAR);
+                ball(side*.21f,1.65f,.43f,.14f,.155f,CREAM);
+                detail(side*.21f,1.65f,.56f,.071f,.086f,EYE);
+                detail(side*.21f-.018f,1.682f,.635f,.021f,.024f,Color.WHITE);
             }
-            ball(0,1.9f,.29f,.13f,.16f,white); ball(0,1.46f,.43f,.26f,.16f,white);
-            ball(0,1.54f,.62f,.1f,.07f,0xff17171a);
-            paint.setShader(null); paint.setColor(0x44000000);
-            c.drawOval(ox-scale*.65f,oy-3,ox+scale*.65f,oy+scale*.13f,paint);
-            balls.sort(Comparator.comparingDouble(this::depth));
-            for(Ball b:balls){
-                float z=depth(b),xx=(float)(b.x*Math.cos(motion.heading)+b.z*Math.sin(motion.heading));
-                float s=scale*(1+z*.08f),cx=ox+xx*s,cy=oy-(b.y+motion.lift)*s+z*s*.22f;
-                c.save(); c.translate(cx,cy); c.scale(b.r*s,b.ry*s);
-                paint.setShader(new RadialGradient(-.35f,-.4f,1.45f,
-                        new int[]{b.color,b.color,0xff20212a},new float[]{0,.48f,1},Shader.TileMode.CLAMP));
-                c.drawCircle(0,0,1,paint); c.restore();
-            }
+            ball(0,1.90f,.29f,.125f,.15f,CREAM);
+            ball(0,1.46f,.43f,.265f,.157f,CREAM);
+            detail(0,1.54f,.62f,.099f,.068f,EYE);
+            detail(-.025f,1.56f,.68f,.024f,.014f,0xffffded0);
+            // A compact contact shadow, not a blurred halo.
+            paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setColor(0x350c0805);
+            c.drawOval(ox-scale*.62f,oy-2,ox+scale*.62f,oy+scale*.11f,paint);
+            parts.sort(Comparator.comparingDouble(this::depth));
+            for(Part part:parts) drawPart(c,part);
             paint.setShader(null);
         }
     }
