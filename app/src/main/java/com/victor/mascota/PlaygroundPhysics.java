@@ -312,13 +312,28 @@ final class Forest extends Park {
     boolean tree,doubled,opened,crest,inside,cave,mission,found;
     String line="";
     void cue(String m){notice=2.2f;line=m;event=2;}
+    float grace,buffer,refill,blink,beat,treeGrip;
+    boolean shortTap;
+    int checkpoint(){return crest?3:opened?2:keys>0?1:0;}
+    void recover(){
+        int n=checkpoint();
+        x=n==3?42:n==2?29:n==1?13:5;z=n==3?7:n==2?7:n==1?8:4.4f;
+        hp=3;over=locked=tree=inside=cave=doubled=pulling=false;
+        state=State.GROUND;branch=-1;input(0,0);
+        h=vx=vz=vy=landing=canopy=airTime=spin=slide=shot=roll=dust=grace=buffer=treeGrip=0;
+        ammo=Math.max(5,ammo);safe=2.5f;cue("Punto de control · 3 vidas");
+    }
+    void press(){
+        shortTap=false;
+        if(!action()&&state==State.JUMP&&vy<0&&h<.52f)buffer=.13f;
+    }
     float pace(){return slide>0?5.3f:Math.hypot(inputX,inputZ)>.85?4.25f:2.55f;}
     float range(float a,float b){return (float)Math.hypot(a-x,b-z);}
     float plank(int i){return limbs[i][0]+(i==2?.48f*(float)Math.sin(clock*1.6f):0);}
     float altitude(int i){return limbs[i][2]+(i==2?.18f*(float)Math.sin(clock*2):0);}
     boolean trunk(){return range(31,7)<.94f&&h<.6f;}
     boolean extra(){return (pack&1)!=0&&!doubled&&state==State.JUMP;}
-    void release(){if(state==State.JUMP&&vy>1.8f)vy=1.8f;}
+    void release(){shortTap=true;if(state==State.JUMP&&vy>1.8f)vy=1.8f;}
     int money(){return coins+Integer.bitCount(kills)+Integer.bitCount(enemyMask)*2+(mission?5:0)+(found?5:0)-spent;}
     void buy(int item){
         if((pack&item)!=0)return;
@@ -333,15 +348,30 @@ final class Forest extends Park {
     }
     void fire(){
         if(over||won||inside||shot>0||ammo<=0)return;
-        ammo--;shot=.85f;sx=x;sz=z;sh=h+.36f;ux=(float)Math.sin(heading);uz=(float)Math.cos(heading);event=3;
+        ammo--;shot=.85f;sx=x;sz=z;sh=h+.36f;
+        float angle=Math.hypot(inputX,inputZ)>.2f?(float)Math.atan2(inputX,inputZ):heading;
+        ux=(float)Math.sin(angle);uz=(float)Math.cos(angle);
+        float best=6,tx=ux,tz=uz;
+        for(int i=-bugs.length;i<foes.length;i++){
+            int b=-i-1;
+            if(i<0?(kills&(1<<b))!=0:(enemyMask&(1<<i))!=0||i==4&&!crest||i==1&&buried())continue;
+            float ax=(i<0?bx(b):foes[i][0])-x,az=(i<0?bugs[b][1]:foes[i][1])-z;
+            float d=(float)Math.hypot(ax,az),alt=i<0?0:foeH(i);
+            if(d>.01f&&d<best&&Math.abs(alt-h)<.88f&&ax*ux+az*uz>.86f*d){
+                best=d;tx=ax/d;tz=az/d;sh=alt+.32f;
+            }
+        }
+        ux=tx;uz=tz;event=3;
     }
     boolean action(){
-        if(over||won){
-            super.action();enemyMask=spent=pack=0;armor=2;boss=5;ammo=8;
+        if(over){recover();return true;}
+        if(won){
+            super.action();grace=buffer=stun=cool=refill=treeGrip=0;foes[0][0]=29;foes[0][1]=5;enemyMask=spent=pack=0;armor=2;boss=5;ammo=8;
             rescued=crest=opened=tree=inside=cave=found=mission=doubled=false;branch=-1;
             shot=spin=slide=shield=notice=roll=0;return true;
         }
         if(inside){inside=false;return true;}
+        if(treeGrip>0)return false;
         if(tree){tree=false;state=State.FREEFALL;vy=3;airTime=0;return true;}
         if(state==State.GROUND){
             if(trunk()&&!opened){cue("Abre el cofre con las tres llaves");return false;}
@@ -355,14 +385,16 @@ final class Forest extends Park {
             if(range(3,7)<1){inside=true;cave=false;return true;}
             if(branch>=0){branch=-1;state=State.JUMP;event=1;vy=4.25f;airTime=0;return true;}
         }
+        if(grace>0&&state==State.FREEFALL){grace=0;state=State.JUMP;vy=4.25f;airTime=0;event=1;return true;}
         if(state==State.JUMP&&h>1&&vy<0&&!extra()){state=State.CHUTE;airTime=0;return true;}
         if(extra()){doubled=true;vy=4.4f;roll=.48f;event=1;return true;}
         boolean ok=super.action();if(ok&&state==State.JUMP){vy=4.35f;event=1;}return ok;
     }
     String label(String s){
-        if(over||won)return "Repetir";
+        if(over)return "Continuar";if(won)return "Repetir";
         if(inside)return "Salir";
-        if(tree)return "Lanzarse";
+        if(tree)return treeGrip>0?"Subiendo":"Lanzarse";
+        if(grace>0)return "Saltar";
         if(extra())return "Doble";
         if(state==State.JUMP&&h>1&&vy<0)return "Abrir";
         if(state==State.GROUND){
@@ -373,12 +405,13 @@ final class Forest extends Park {
     }
     String point(float a,float b){return "→↘↓↙←↖↑↗".charAt(((int)Math.round(Math.atan2(b-z,a-x)*4/Math.PI)+8)%8)+" ";}
     String guide(){
-        if(over)return "Sin vidas · Reintentar";
+        if(over)return "Retoma desde el último control";
         if(won)return "¡Valle salvado! · "+coins+"/20";
         if(notice>0)return line;
         if(inside)return cave?"Gruta de cristal":"Tienda · "+money()+" bellotas";
         if(tree)return "Sube con el joystick ↑";
         if(range(3,7)<1)return "Entra en la tienda del búho";
+        if(state==State.CHUTE)return wind<0?"← Viento hacia la izquierda":"Viento hacia la derecha →";
         if(range(36,2)<1)return "Entrada oculta";
         if(!opened&&x<6&&coins==0&&clock<7)return "Desliza abajo a la izquierda · Búho ↙";
         if(!opened)return super.guide();
@@ -387,7 +420,7 @@ final class Forest extends Park {
         return status+point(45,7)+"Guardián  "+boss+"/5";
     }
     float foeH(int i){return i==0?.62f+.17f*(float)Math.sin(clock*6):i==3?1.7f*(1+(float)Math.sin(clock*2))*.5f:0;}
-    void hurt(){if(safe<=0&&shield<=0){safe=1.7f;event=4;if(--hp<=0)over=true;}}
+    void hurt(){if(safe<=0&&shield<=0){safe=1.7f;blink=.4f;event=4;if(--hp<=0)over=true;}}
     void puff(float a,float b){dx=a;dz=b;dust=.42f;event=3;}
     boolean hit(float a,float b,float height){
         if(shot>0&&Math.hypot(sx-a,sz-b)<.56f&&Math.abs(sh-height-.32f)<.55f){shot=0;return true;}
@@ -398,6 +431,9 @@ final class Forest extends Park {
         if(over||won)return;
         notice=Math.max(0,notice-t);
         if(inside)return;
+        grace=Math.max(0,grace-t);buffer=Math.max(0,buffer-t);
+        blink=Math.max(0,blink-t);beat=Math.max(0,beat-t);
+        if(ammo<3){refill+=t;if(refill>=2){ammo++;refill=0;}}else refill=0;
         float old=h,oldV=vy,oldX=x,oldZ=z,oldSpeed=(float)Math.hypot(vx,vz);
         int before=coins,prior=keys,life=hp;
         spin=Math.max(0,spin-t);slide=Math.max(0,slide-t);roll=Math.max(0,roll-t);
@@ -410,8 +446,11 @@ final class Forest extends Park {
         }
         if(shield>0)safe=Math.max(.2f,safe);
         if(tree){
-            clock+=t;h=Math.max(0,Math.min(2.7f,h-inputZ*t*1.85f));heading=3.14f;phase+=Math.abs(old-h)*10;
-            if(h>=2.7f||h==0&&inputZ>0){tree=false;state=State.GROUND;branch=h>0?0:-1;}
+            clock=(clock+t)%300;
+            if(h>=1.75f)treeGrip=Math.min(1,treeGrip+t*2.03f);
+            h=treeGrip>0?1.75f+.95f*treeGrip:Math.max(0,h-inputZ*t*1.85f);
+            heading=3.14f-Math.min(1,treeGrip*3)*1.14f;phase+=Math.abs(old-h)*10;
+            if(h>=2.7f||h==0&&inputZ>0){tree=false;treeGrip=0;state=State.GROUND;branch=h>0?0:-1;}
             return;
         }
         if(branch==2)x+=.48f*((float)Math.sin((clock+t)*1.6f)-(float)Math.sin(clock*1.6f));
@@ -423,7 +462,7 @@ final class Forest extends Park {
         if(opened&&state==State.JUMP&&trunk()&&inputZ<-.35f){tree=true;state=State.CLIMB;x=31;z=7;vx=vz=vy=0;}
         if(branch>=0){
             h=altitude(branch);
-            if(Math.abs(x-plank(branch))>.87f||Math.abs(z-7)>.82f){branch=-1;state=State.FREEFALL;airTime=0;}
+            if(Math.abs(x-plank(branch))>.87f||Math.abs(z-7)>.82f){branch=-1;state=State.FREEFALL;airTime=0;grace=.115f;}
         }else if(x>29&&vy<=0&&state!=State.CLIMB){
             for(int i=4;i>=0;i--){
                 float y=altitude(i);
@@ -432,12 +471,15 @@ final class Forest extends Park {
                 }
             }
         }
-        if(state==State.CHUTE)x=Math.max(RADIUS,Math.min(WIDTH-RADIUS,x+wind*t));
-        if(state==State.GROUND){doubled=false;if(oldV< -2){impact=Math.min(1,-oldV/6);event=1;}}
+        if(state==State.CHUTE&&z>WALL_FRONT+RADIUS)x=Math.max(RADIUS,Math.min(WIDTH-RADIUS,x+wind*t));
+        if(state==State.GROUND&&buffer>0&&!nearWall()&&!trunk()){
+            buffer=0;state=State.JUMP;vy=shortTap?1.8f:4.35f;event=1;airTime=0;doubled=false;branch=-1;
+        }
+        if(state==State.GROUND){grace=0;doubled=false;if(oldV< -2){impact=Math.min(1,-oldV/6);event=1;}}
         if(oldSpeed>3&&Math.hypot(inputX,inputZ)<.1)slide=.14f;
         drag+=(vx-drag)*Math.min(1,t*5);
         if(coins>before||keys>prior){flash=.45f;ammo=Math.min(12,ammo+2);event=2;}
-        if(life>hp)event=4;
+        if(life>hp){event=4;blink=.4f;}
         if(x>26&&x<28&&h<.14f&&Math.abs(z-7)>1.05f){x=oldX<=27?25.7f:28.3f;z=7;vx=vz=0;cue("Cruza por el puente");}
         if(!mission&&coins>=5&&range(3,7)<1){mission=true;cue("Búho · 5 bellotas de recompensa");}
         if(crest&&!rescued&&range(40.5f,4)<.95f&&h<1){
@@ -462,7 +504,7 @@ final class Forest extends Park {
             if(stomp||hit(f[0],f[1],y)){
                 puff(f[0],f[1]);
                 if(stomp){vy=4.4f;state=State.JUMP;canopy=0;}
-                if(i==4){stun=.78f;if(--boss>0)continue;won=true;}
+                if(i==4){beat=.2f;stun=.78f;if(--boss>0)continue;won=true;}
                 if(i==2&&--armor>0){cool=.6f;continue;}
                 enemyMask|=1<<i;
             }else if(touch)hurt();

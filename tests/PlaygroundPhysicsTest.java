@@ -3,6 +3,16 @@ public final class PlaygroundPhysicsTest {
     static void check(boolean ok,String msg){if(!ok)throw new AssertionError(msg);}
     static void tick(PlaygroundPhysics p,int n){for(int i=0;i<n;i++)p.tick(.02f);}
     public static void main(String[] args){
+        Forest test=new Forest();
+        test.x=32;test.z=7;test.h=2.7f;test.branch=0;
+        tick(test,1);check(test.grace>0,"ledge grace");
+        test.press();check(test.state==PlaygroundPhysics.State.JUMP&&test.vy>0,"late jump");
+        test.state=PlaygroundPhysics.State.JUMP;test.h=.17f;test.x=6;test.vy=-3;
+        test.press();tick(test,4);check(test.vy>0,"queued takeoff");
+        test.over=true;test.keys=3;test.mask=7;test.hp=0;test.opened=true;test.pack=1;test.press();
+        check(test.hp==3&&test.x==29&&test.pack==1&&test.keys==3,"checkpoint inventory");
+        test.ammo=0;tick(test,109);check(test.ammo>0,"refill");
+        test.crest=true;test.over=true;test.press();check(test.x==42,"last checkpoint");
         Forest f=new Forest();
         f.action();f.release();tick(f,9);float shortH=f.h;tick(f,60);f.action();tick(f,9);check(f.h>shortH,"variable jump");tick(f,60);
         f.coins=5;f.buy(1);f.action();check(f.extra()&&f.action()&&!f.extra(),"double jump");tick(f,80);

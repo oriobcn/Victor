@@ -12,7 +12,7 @@ import android.graphics.Color;
 
 public class MainActivity extends Activity {
     private SharedPreferences prefs;
-    private TextView stats;
+    private Button stage;private TextView stats;
     private int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
     private TextView text(String value,int sp,int color){TextView v=new TextView(this);v.setText(value);v.setTextSize(sp);v.setTextColor(color);return v;}
     private void startMascot(String command){
@@ -35,6 +35,14 @@ public class MainActivity extends Activity {
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(dp(20),dp(26),dp(20),dp(26));l.setBackgroundColor(0xff182230);
         l.addView(text("Mascota Viva",28,0xffffdca5));
+        TextView valley=text("EL VALLE DE LAS TRES LLAVES",13,0xff85dcc1);
+        valley.setPadding(0,dp(20),0,dp(8));l.addView(valley);
+        stage=new Button(this);stage.setAllCaps(false);stage.setTextSize(17);stage.setTextColor(0xff172c30);
+        android.graphics.drawable.GradientDrawable gold=new android.graphics.drawable.GradientDrawable();
+        gold.setColor(0xffffc456);gold.setCornerRadius(dp(18));stage.setBackground(gold);
+        l.addView(stage,new LinearLayout.LayoutParams(-1,dp(60)));
+        stage.setOnClickListener(v->{stopService(new Intent(this,PetService.class));startActivity(new Intent(this,PlaygroundActivity.class));});
+        TextView pet=text("MASCOTA DE ESCRITORIO",13,0xff85dcc1);pet.setPadding(0,dp(28),0,0);l.addView(pet);
         TextView desc=text("Tu ardilla recorre el suelo de la pantalla y vive 21 aventuras. Puedes hablarle, controlarla y hacer que salte.",16,0xffe6edf7);
         desc.setPadding(0,dp(9),0,dp(14));l.addView(desc);
         stats=text("",13,0xffabdcd6);stats.setPadding(0,0,0,dp(12));l.addView(stats);
@@ -63,14 +71,14 @@ public class MainActivity extends Activity {
         Button p=new Button(this);p.setText("Permitir superposición");l.addView(p);
         p.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))));
         Button start=new Button(this);start.setText("Iniciar mascota");l.addView(start);start.setOnClickListener(v->startMascot(null));
-        Button stage=new Button(this);stage.setText("Jugar · El valle de las tres llaves");l.addView(stage);
-        stage.setOnClickListener(v->{stopService(new Intent(this,PetService.class));startActivity(new Intent(this,PlaygroundActivity.class));});
         Button end=new Button(this);end.setText("Detener mascota");l.addView(end);end.setOnClickListener(v->stopService(new Intent(this,PetService.class)));
         TextView privacy=text("Cerebro local, sin conexión. No lee mensajes ni toca tus iconos. La voz solo funciona con una voz instalada que no requiera red.",13,0xffadbed1);
         privacy.setPadding(0,dp(14),0,0);l.addView(privacy);scroll.addView(l);setContentView(scroll);
     }
     @Override protected void onResume(){
         super.onResume();
+        SharedPreferences game=getSharedPreferences("forest22",MODE_PRIVATE);
+        stage.setText(game.contains("x")?"Continuar   ·   "+Integer.bitCount(game.getInt("keys",0))+"/3 llaves   ›":"Jugar en el valle   ›");
         if(stats!=null)stats.setText("Estado: "+prefs.getString("mood","curiosa")+"  •  Momentos: "+prefs.getInt("moments",0)+"\nActividad favorita solicitada: "+prefs.getString("favorite","pasear"));
     }
 }
