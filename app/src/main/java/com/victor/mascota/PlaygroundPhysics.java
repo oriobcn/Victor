@@ -324,6 +324,23 @@ final class Forest extends Park {
     String line="";
     void cue(String m){notice=2.2f;line=m;event=2;}
     float grace,buffer,refill,blink,beat,treeGrip;
+    static final float PIXEL=1.76f/192f;
+    static final float GRAB=2.7f-170*PIXEL/.92f;
+    static final int[] CONTACT={22,25,66,133,181,182,189,192};
+    static final int[] HAND_X={132,138,164,147,148,151,145,129};
+    static int gripFrame(float h){return ((int)(h*.92f/(3.2f*PIXEL)))%16;}
+    static float mantleHeight(float q){
+        float[] time=GRIP_TIMES;
+        for(int i=1;i<time.length;i++)if(q<time[i]){
+            float k=(q-time[i-1])/(time[i]-time[i-1]);
+            float pixel=CONTACT[i-1]+k*(CONTACT[i]-CONTACT[i-1]);
+            return 2.7f-(192-pixel)*PIXEL/.92f;
+        }
+        return 2.7f;
+    }
+    static final float[] GRIP_TIMES={0,.14f,.25f,.38f,.465f,.72f,.83f,.96f};
+    static int mantleFrame(float q){return q<.1f?0:q<.19f?1:q<.31f?2:q<.45f?3:q<.62f?4:q<.76f?5:q<.9f?6:7;}
+    static float gripOffset(float q){return (132-HAND_X[mantleFrame(q)])*PIXEL;}
     boolean shortTap;
     int checkpoint(){return crest?3:opened?2:keys>0?1:0;}
     void recover(){
@@ -536,10 +553,11 @@ final class Forest extends Park {
         if(shield>0)safe=Math.max(.2f,safe);
         if(tree){
             clock=(clock+t)%300;
-            if(h>=1.75f)treeGrip=Math.min(1,treeGrip+t*2.03f);
-            h=treeGrip>0?1.75f+.95f*treeGrip:Math.max(0,h-inputZ*t*1.85f);
+            if(h>=GRAB||treeGrip>0)treeGrip=Math.min(1,treeGrip+t/.94f);
+            float climbed=Math.max(0,Math.min(GRAB,h-inputZ*t*1.14f));
+            h=treeGrip>0?mantleHeight(treeGrip):climbed;
             heading=3.14f-Math.min(1,treeGrip*3)*1.14f;phase+=Math.abs(old-h)*10;
-            if(h>=2.7f||h==0&&inputZ>0){tree=false;treeGrip=0;state=State.GROUND;branch=h>0?0:-1;}
+            if(treeGrip>=1||h==0&&inputZ>0){tree=false;treeGrip=0;state=State.GROUND;branch=h>0?0:-1;}
             return;
         }
         

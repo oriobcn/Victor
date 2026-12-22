@@ -239,7 +239,7 @@ public class PlaygroundActivity extends Activity {
             p.setColor(0xfffff8e6);c.drawOval(x-r,y-r*.22f,x+r,y+r*.38f,p);
             c.drawCircle(x-r*.35f,y,r*.44f,p);c.drawCircle(x+r*.16f,y-r*.17f,r*.58f,p);c.drawCircle(x+r*.63f,y+r*.06f,r*.37f,p);
         }
-        final Bitmap[] sheets={BitmapFactory.decodeResource(getResources(),R.drawable.ink),BitmapFactory.decodeResource(getResources(),R.drawable.land),BitmapFactory.decodeResource(getResources(),R.drawable.hero),BitmapFactory.decodeResource(getResources(),R.drawable.turn),BitmapFactory.decodeResource(getResources(),R.drawable.run),BitmapFactory.decodeResource(getResources(),R.drawable.climb),BitmapFactory.decodeResource(getResources(),R.drawable.slash)};
+        final Bitmap[] sheets={BitmapFactory.decodeResource(getResources(),R.drawable.ink),BitmapFactory.decodeResource(getResources(),R.drawable.land),BitmapFactory.decodeResource(getResources(),R.drawable.hero),BitmapFactory.decodeResource(getResources(),R.drawable.turn),BitmapFactory.decodeResource(getResources(),R.drawable.run),BitmapFactory.decodeResource(getResources(),R.drawable.climb),BitmapFactory.decodeResource(getResources(),R.drawable.slash),BitmapFactory.decodeResource(getResources(),R.drawable.grip)};
         final Rect cell=new Rect();
         final RectF dest=new RectF();
         void stamp(Canvas c,int n,float x,float y,float w,float h){
@@ -269,9 +269,9 @@ public class PlaygroundActivity extends Activity {
             if(a.landing>.25f&&a.state==PlaygroundPhysics.State.GROUND){id=79;bob=.14f;}
             if(a.state==PlaygroundPhysics.State.JUMP||a.state==PlaygroundPhysics.State.FREEFALL)id=a.airTime<.042f?72:a.airTime<.084f?73:a.vy>2?74:a.vy>.55f?75:a.vy>-.7f?76:a.vy>-2.4f?77:78;
             if(a.state==PlaygroundPhysics.State.CLIMB){
-                int climb=(int)(a.phase*1.27324f);
-                id=rim>0?88+Math.min(7,(int)(rim*8)):80+climb%8;
-                face=rim>0||climb%16<8?1:-1;
+                id=rim>0?88+Forest.mantleFrame(rim):112+Forest.gripFrame(a.h);
+                face=1;
+                if(rim>0&&a.tree)advance=Forest.gripOffset(rim);
             }
             if(a.state==PlaygroundPhysics.State.CHUTE){
                 id=46;float k=a.canopy;
@@ -352,7 +352,7 @@ public class PlaygroundActivity extends Activity {
                 stamp(c,21,27,-.67f,3.2f,2.5f);
                 stamp(c,20,27,mid,2.8f,9.3f*DEPTH_SCALE);
                 stamp(c,15,31,2*DEPTH_SCALE-1.82f,4.6f,4.1f);
-                stamp(c,17,31,2*DEPTH_SCALE-2.7f*.92f+.18f,2,1.63f);
+                stamp(c,17,31,2*DEPTH_SCALE-2.7f*.92f+.16f,2,1.63f);
                 stamp(c,14,36,2*DEPTH_SCALE-.97f,2.6f,2.18f);
                 cabin(c,39,9*DEPTH_SCALE);
                 stamp(c,22,a.logX(),11*DEPTH_SCALE-.22f,1.32f,1.32f);

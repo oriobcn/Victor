@@ -64,7 +64,7 @@ public final class PlaygroundPhysicsTest {
         f.action();f.release();tick(f,9);float shortH=f.h;tick(f,60);f.action();tick(f,9);check(f.h>shortH,"variable jump");tick(f,60);
         f.coins=5;f.buy(1);f.action();check(f.extra()&&f.action()&&!f.extra(),"double jump");tick(f,80);
         f.keys=3;f.x=22;f.z=11;tick(f,1);check(f.opened&&!f.won,"unlock");
-        f.x=31;f.z=2;f.action();f.input(0,-1);tick(f,74);check(f.branch==0,"tree");
+        f.x=31;f.z=2;f.action();f.input(0,-1);tick(f,14);float treeHold=f.h;f.input(0,0);tick(f,6);check(f.h==treeHold,"treeHold grip");f.input(0,-1);tick(f,57);check(f.treeGrip>0&&f.tree,"mantle");tick(f,23);check(f.branch==0,"tree");
         f.branch=-1;f.h=0;f.x=39;f.z=9;f.input(0,0);f.action();check(f.inside&&f.crest,"ground shrine");f.action();
         f.branch=-1;f.h=0;f.x=45;f.z=7;
         for(int j=0;j<320&&!f.won;j++){f.x=f.foes[4][0];f.z=f.foes[4][1];f.attack();tick(f,1);}
