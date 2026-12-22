@@ -16,7 +16,8 @@ class PlaygroundPhysics {
     static float turn(float a,float b,float dt){return a+clamp((float)Math.atan2(Math.sin(b-a),Math.cos(b-a)),-dt*9,dt*9);}
     void input(float x,float z){float n=(float)Math.hypot(x,z);inputX=n>1?x/n:x;inputZ=n>1?z/n:z;}
     float pace(){return 2.55f;}
-    boolean nearWall(){return x>=WALL_LEFT-RADIUS*.25f&&x<=WALL_RIGHT+RADIUS*.25f&&z<=WALL_FRONT+RADIUS+.12f;}
+    boolean hasWall(){return true;}
+    boolean nearWall(){return hasWall()&&x>=WALL_LEFT-RADIUS*.25f&&x<=WALL_RIGHT+RADIUS*.25f&&z<=WALL_FRONT+RADIUS+.12f;}
     boolean action(){
         if(state==State.CLIMB){
             state=State.FREEFALL;vy=JUMP_SPEED;vz=1.6f;airTime=canopy=0;return true;
@@ -50,7 +51,7 @@ class PlaygroundPhysics {
         float nx=clamp(x+vx*dt,RADIUS,WIDTH-RADIUS),nz=clamp(z+vz*dt,RADIUS,DEPTH-RADIUS);
         if(nx==RADIUS||nx==WIDTH-RADIUS)vx=0;
         if(nz==RADIUS||nz==DEPTH-RADIUS)vz=0;
-        boolean overlaps=nx>WALL_LEFT-RADIUS&&nx<WALL_RIGHT+RADIUS&&nz<WALL_FRONT+RADIUS;
+        boolean overlaps=hasWall()&&nx>WALL_LEFT-RADIUS&&nx<WALL_RIGHT+RADIUS&&nz<WALL_FRONT+RADIUS;
         if(overlaps){
             if(z>=WALL_FRONT+RADIUS-.001f){nz=WALL_FRONT+RADIUS;vz=0;}
             else if(x<WALL_LEFT){nx=WALL_LEFT-RADIUS;vx=0;}
@@ -237,7 +238,7 @@ final class Quest extends Trail {
 
 class Park extends PlaygroundPhysics {
     final float[][] goals={{5,1.31f,2.25f},{13,10,1.28f},{23,4,0},{22,11,0}};
-    final float[][] pads={{13,10},{9,5},{20,8}};
+    float[][] pads={{13,10},{9,5},{20,8}};
     final float[][] gates={{2,11},{24,7}};
     final float[][] bugs={{7,5},{11,8},{17,10},{21,4},{22,9},{16,5}};
     final float[][] nuts={{4,4},{6,4},{5,3},{8,5},{9,6},{10,7},{11,9},{12,10},{14,10},{16,9},{18,8},{20,7},{21,6},{22,5},{23,6},{23,8},{22,10},{3,8},{2,10},{18,3}};
@@ -305,7 +306,17 @@ class Park extends PlaygroundPhysics {
 }
 
 final class Forest extends Park {
-    final float[][] limbs={{31,7,2.7f},{33,7,3.05f},{35,7,3.45f},{37,7,3.85f},{39,7,4.2f}};
+    final float[][] limbs={{31,2,2.7f}};
+    @Override boolean hasWall(){return false;}
+    Forest(){
+        goals[0]=new float[]{8,3,0};goals[1]=new float[]{14,11,0};goals[2]=new float[]{20,4,0};
+        pads=new float[0][];
+        gates[0]=new float[]{2,12};gates[1]=new float[]{24,2};
+        for(int i=0;i<nuts.length;i++){
+            nuts[i][0]=new float[]{5,6,7,9,10,11,12,13,15,16,17,18,19,21,22,23,24,32,35,41}[i];
+            nuts[i][1]=new float[]{7,6,4,4,6,8,9,10,10,8,6,5,4,5,7,9,10,8,6,5}[i];
+        }
+    }
     final float[][] foes={{29,5},{34,10},{38,4},{41,8},{45,7}};
     float spin,shot,sx,sz,sh,ux,uz,cool,flash,shield,notice,slide,impact,drag,roll,lag,wind,stun;
     int branch=-1,enemyMask,boss=5,spent,pack,event,armor=2,ammo=8;
@@ -331,7 +342,7 @@ final class Forest extends Park {
     float range(float a,float b){return (float)Math.hypot(a-x,b-z);}
     float plank(int i){return limbs[i][0]+(i==2?.48f*(float)Math.sin(clock*1.6f):0);}
     float altitude(int i){return limbs[i][2]+(i==2?.18f*(float)Math.sin(clock*2):0);}
-    boolean trunk(){return range(31,7)<.94f&&h<.6f;}
+    boolean trunk(){return range(31,2)<.94f&&h<.6f;}
     boolean extra(){return (pack&1)!=0&&!doubled&&state==State.JUMP;}
     void release(){shortTap=true;if(state==State.JUMP&&vy>1.8f)vy=1.8f;}
     int money(){return coins+Integer.bitCount(kills)+Integer.bitCount(enemyMask)*2+(mission?5:0)+(found?5:0)-spent;}
@@ -439,9 +450,10 @@ final class Forest extends Park {
         if(tree){tree=false;state=State.FREEFALL;vy=3;airTime=0;return true;}
         if(state==State.GROUND){
             if(trunk()&&!opened){cue("Abre el cofre con las tres llaves");return false;}
-            if(trunk()){tree=true;state=State.CLIMB;vx=vz=0;x=31;z=7;return true;}
-            if(range(39,7)<.9f&&branch==4||range(36,2)<1&&h<.1f){
-                inside=true;cave=branch!=4;
+            if(trunk()){tree=true;state=State.CLIMB;vx=vz=0;x=31;z=2;return true;}
+            if(range(39,9)<1&&h<.1f&&!opened){cue("Abre el cofre antes de entrar");return false;}
+            if((range(39,9)<1||range(36,2)<1)&&h<.1f){
+                inside=true;cave=range(36,2)<1;
                 if(cave&&!found){found=true;shield=18;cue("Gruta secreta · escudo y 5 bellotas");}
                 if(!cave){crest=true;cue("Sello del bosque · busca al guardián");}
                 return true;
@@ -463,7 +475,7 @@ final class Forest extends Park {
         if(state==State.JUMP&&h>1&&vy<0)return "Abrir";
         if(state==State.GROUND){
             if(trunk())return "Trepar";
-            if(range(3,7)<1||range(36,2)<1||branch==4&&range(39,7)<.9f)return "Entrar";
+            if(range(3,7)<1||range(36,2)<1||range(39,9)<1)return "Entrar";
         }
         return s;
     }
@@ -478,9 +490,12 @@ final class Forest extends Park {
         if(state==State.CHUTE)return wind<0?"← Viento hacia la izquierda":"Viento hacia la derecha →";
         if(range(36,2)<1)return "Entrada oculta";
         if(!opened&&x<6&&coins==0&&clock<7)return "Desliza abajo a la izquierda · Búho ↙";
-        if(!opened)return super.guide();
+        if(!opened){
+            int i=target();float[] g=goals[i];
+            return "♥♥♥".substring(0,hp)+"   "+keys+"/3   "+coins+"/20   "+point(g[0],g[1])+(i==3?"Cofre":"Llave");
+        }
         String status="♥♥♥".substring(0,hp)+"  ";
-        if(!crest)return status+(x<28?point(27,7)+"Puente":branch==4?"Entra en la casa":branch>=0?"Salta por las ramas →":point(31,7)+"Trepa al roble");
+        if(!crest)return status+(x<28?point(27,7)+"Puente":range(39,9)<1?"Entra al santuario":point(39,9)+"Santuario");
         return status+point(45,7)+"Guardián  "+boss+"/5";
     }
     float foeH(int i){return i==0?.62f+.17f*(float)Math.sin(clock*6):i==3?1.7f*(1+(float)Math.sin(clock*2))*.5f:0;}
@@ -515,20 +530,20 @@ final class Forest extends Park {
             if(h>=2.7f||h==0&&inputZ>0){tree=false;treeGrip=0;state=State.GROUND;branch=h>0?0:-1;}
             return;
         }
-        if(branch==2)x+=.48f*((float)Math.sin((clock+t)*1.6f)-(float)Math.sin(clock*1.6f));
+        
         super.tick(t);
         if(won){won=false;if(!opened){opened=true;shield=16;cue("Escudo · cruza el puente →");}}
         if(over)return;
         if(state==State.CHUTE&&old>0&&h>0&&airTime<.04f)event=3;
         if(state==State.JUMP&&nearWall()&&inputZ<-.3f&&h>.16f){state=State.CLIMB;vx=vz=vy=0;z=1.31f;}
-        if(opened&&state==State.JUMP&&trunk()&&inputZ<-.35f){tree=true;state=State.CLIMB;x=31;z=7;vx=vz=vy=0;}
+        if(opened&&state==State.JUMP&&trunk()&&inputZ<-.35f){tree=true;state=State.CLIMB;x=31;z=2;vx=vz=vy=0;}
         if(branch>=0){
             h=altitude(branch);
-            if(Math.abs(x-plank(branch))>.87f||Math.abs(z-7)>.82f){branch=-1;state=State.FREEFALL;airTime=0;grace=.115f;}
+            if(Math.abs(x-plank(branch))>.87f||Math.abs(z-2)>.82f){branch=-1;state=State.FREEFALL;airTime=0;grace=.115f;}
         }else if(x>29&&vy<=0&&state!=State.CLIMB){
-            for(int i=4;i>=0;i--){
+            for(int i=limbs.length-1;i>=0;i--){
                 float y=altitude(i);
-                if(Math.abs(x-plank(i))<.87f&&Math.abs(z-7)<.82f&&old>=y-.03f&&h<=y){
+                if(Math.abs(x-plank(i))<.87f&&Math.abs(z-2)<.82f&&old>=y-.03f&&h<=y){
                     branch=i;h=y;state=State.GROUND;vy=canopy=0;landing=1;break;
                 }
             }
@@ -542,7 +557,8 @@ final class Forest extends Park {
         drag+=(vx-drag)*Math.min(1,t*5);
         if(coins>before||keys>prior){flash=.45f;ammo=Math.min(12,ammo+2);event=2;}
         if(life>hp){event=4;blink=.4f;}
-        if(x>26&&x<28&&h<.14f&&Math.abs(z-7)>1.05f){x=oldX<=27?25.7f:28.3f;z=7;vx=vz=0;cue("Cruza por el puente");}
+        if(x>26&&x<28&&h<.14f&&Math.abs(z-7)>2.35f){if(oldX<=26||oldX>=28){x=oldX;vx=0;cue("Cruza por el puente");}
+            else{z=Math.max(4.66f,Math.min(9.34f,oldZ));vz=0;}}
         if(!mission&&coins>=5&&range(3,7)<1){mission=true;cue("Búho · 5 bellotas de recompensa");}
         if(crest&&!rescued&&range(40.5f,4)<.95f&&h<1){
             if((enemyMask&8)!=0){rescued=true;hp=3;ammo=12;cue("Pájaro libre · salud y munición");}

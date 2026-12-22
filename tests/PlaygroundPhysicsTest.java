@@ -2,7 +2,25 @@ package com.victor.mascota;
 public final class PlaygroundPhysicsTest {
     static void check(boolean ok,String msg){if(!ok)throw new AssertionError(msg);}
     static void tick(PlaygroundPhysics p,int n){for(int i=0;i<n;i++)p.tick(.02f);}
+    static void walkTo(Forest a,float x,float z){
+        for(int i=0;i<1000;i++){
+            float dx=x-a.x,dz=z-a.z;
+            a.input(dx*1.6f,dz*1.6f);a.tick(.016f);
+            check(a.h==0&&a.state==PlaygroundPhysics.State.GROUND,"ground only");
+            if(a.range(x,z)<.09f){a.input(0,0);tick(a,12);return;}
+        }
+        throw new AssertionError("unreachable "+x+" "+z);
+    }
+    static void groundRoute(){
+        Forest a=new Forest();a.shield=500;
+        walkTo(a,8,3);walkTo(a,14,11);walkTo(a,20,4);
+        check(a.keys==3,"ground keys");walkTo(a,22,11);check(a.opened,"chest");
+        walkTo(a,25,7);walkTo(a,29,7);walkTo(a,39,9);a.press();
+        check(a.inside&&a.crest,"ground seal");a.press();a.shield=500;walkTo(a,45,7);
+        check(a.branch<0&&!a.tree,"no treetop requirement");
+    }
     public static void main(String[] args){
+        groundRoute();
         Forest duel=new Forest();
         duel.safe=100;duel.heading=1.570796f;
         for(int n=0;n<4;n++){
@@ -29,7 +47,7 @@ public final class PlaygroundPhysicsTest {
         duel.crouch(false);duel.input(-1,0);duel.crouch(true);tick(duel,15);
         check(duel.tumble>0&&duel.x<5&&Math.sin(duel.walkAngle)<-.9f,"roll left");
         Forest test=new Forest();
-        test.x=32;test.z=7;test.h=2.7f;test.branch=0;
+        test.x=32;test.z=2;test.h=2.7f;test.branch=0;
         tick(test,1);check(test.grace>0,"ledge grace");
         test.press();check(test.state==PlaygroundPhysics.State.JUMP&&test.vy>0,"late jump");
         test.state=PlaygroundPhysics.State.JUMP;test.h=.17f;test.x=6;test.vy=-3;
@@ -42,18 +60,8 @@ public final class PlaygroundPhysicsTest {
         f.action();f.release();tick(f,9);float shortH=f.h;tick(f,60);f.action();tick(f,9);check(f.h>shortH,"variable jump");tick(f,60);
         f.coins=5;f.buy(1);f.action();check(f.extra()&&f.action()&&!f.extra(),"double jump");tick(f,80);
         f.keys=3;f.x=22;f.z=11;tick(f,1);check(f.opened&&!f.won,"unlock");
-        f.x=31;f.z=7;f.action();f.input(0,-1);tick(f,74);check(f.branch==0,"tree");
-        for(int k=1;k<5;k++){
-            f.input(1,0);f.action();
-            for(int j=0;j<60&&f.branch<0;j++){
-                if(f.x>=f.plank(k)-.28f)f.input(-.45f,0);
-                if(f.vx<=0&&f.x>f.plank(k)-.38f)f.input(0,0);
-                tick(f,1);
-            }
-            check(f.branch==k,"branch "+k+" x="+f.x+" y="+f.h+" z="+f.z);
-            f.input(0,0);tick(f,15);
-        }
-        f.action();check(f.inside&&f.crest,"house");f.action();
+        f.x=31;f.z=2;f.action();f.input(0,-1);tick(f,74);check(f.branch==0,"tree");
+        f.branch=-1;f.h=0;f.x=39;f.z=9;f.input(0,0);f.action();check(f.inside&&f.crest,"ground shrine");f.action();
         f.branch=-1;f.h=0;f.x=45;f.z=7;
         for(int j=0;j<320&&!f.won;j++){f.x=f.foes[4][0];f.z=f.foes[4][1];f.attack();tick(f,1);}
         check(f.won&&f.boss==0,"boss");
