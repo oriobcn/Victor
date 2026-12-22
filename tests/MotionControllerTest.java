@@ -9,6 +9,18 @@ public final class MotionControllerTest {
         for (int i=0;i<n;i++) m.tick(.02f, 600, 1100, 2);
     }
     public static void main(String[] args) {
+        // The airborne foot must move forward, the planted one backward.
+        for(int i=1;i<1000;i++){
+            float a=MotionController.TAU*i/1000f,b=MotionController.TAU*(i+1)/1000f;
+            if(i<599) {
+                check(MotionController.stepLift(a)==0,"planted foot at ground height");
+                check(MotionController.stepForward(b)<MotionController.stepForward(a),"stance moves backward");
+            } else if(i>601&&i<999) {
+                check(MotionController.stepLift(a)>0,"swing foot lifted");
+                check(MotionController.stepForward(b)>MotionController.stepForward(a),"airborne foot moves forward");
+            }
+        }
+        check(Math.abs(MotionController.stepForward(0)-MotionController.stepForward(MotionController.TAU))<.001f,"seamless cycle");
         MotionController m = new MotionController(new Random(5));
         float sx=m.x, sy=m.y;
         tick(m, 65);
@@ -44,6 +56,10 @@ public final class MotionControllerTest {
         m.setInput(-1,0);
         tick(m,20);
         check(m.x<sx,"left joystick move");
+        float beforeReverse=m.x;
+        m.setInput(1,0);tick(m,1);
+        check(m.x==beforeReverse,"no backward slide during turn");
+        tick(m,25);check(m.x>beforeReverse&&Math.sin(m.heading)>.9f,"turn first, then walk");
         m.setInput(0,0);
         sx=m.x;tick(m,20);check(m.x==sx,"release stops");
         check(m.jump(),"accepted manual jump");

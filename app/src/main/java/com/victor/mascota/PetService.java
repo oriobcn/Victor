@@ -30,6 +30,7 @@ public class PetService extends Service {
     private String speech=""; private long speechUntil;
     private TextToSpeech tts; private boolean ttsReady;
     private float baseOpacity=1;
+    private boolean passThrough;
     private final Rect lastBounds = new Rect();
     private PowerManager power;
     private boolean active;
@@ -67,9 +68,9 @@ public class PetService extends Service {
         motion.setQuiet(prefs.getBoolean("quiet",false));
         try {
             pet = new PetView();
-            petParams = params(size, size, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
-            baseOpacity = Build.VERSION.SDK_INT >= 31 ?
-                    Math.min(.8f, getSystemService(android.hardware.input.InputManager.class).getMaximumObscuringOpacityForTouch()) : 1f;
+            petParams = params(size, size, 0);
+            refreshOpacity();
+            pet.setOnClickListener(v->{if(!motion.manual&&motion.activity==MotionController.Activity.NONE)motion.requestActivity(MotionController.Activity.WAVE);});
             petParams.alpha=baseOpacity;
             wm.addView(pet, petParams);
 
@@ -298,14 +299,28 @@ public class PetService extends Service {
             commandInput.requestFocus();commandInput.post(()->{if(commandInput!=null)getSystemService(InputMethodManager.class).showSoftInput(commandInput,InputMethodManager.SHOW_IMPLICIT);});
         }catch(RuntimeException e){closeCommands();}
     }
+    private void refreshOpacity(){
+        passThrough=prefs.getBoolean("passthrough",false);
+        baseOpacity=passThrough&&Build.VERSION.SDK_INT>=31?
+            Math.min(.8f,getSystemService(android.hardware.input.InputManager.class).getMaximumObscuringOpacityForTouch()):1f;
+        applyTouchMode(petParams);
+        if(doorParams!=null)applyTouchMode(doorParams);
+    }
+    private void applyTouchMode(WindowManager.LayoutParams p){
+        if(passThrough)p.flags|=WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+        else p.flags&=~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+    }
     private float syncDoor(Rect b,int aw,int ah){
-        float petOpacity=baseOpacity*motion.petVisible;
+        // Keep the entire painted character fully opaque until the portal
+        // actually hides it; the unpainted background remains transparent.
+        float petOpacity=passThrough?baseOpacity*motion.petVisible:(motion.petVisible>.5f?1f:0f);
         if(motion.doorAlpha<=.001f){
             if(doorView!=null){remove(doorView);doorView=null;}
             return petOpacity;
         }
         if(doorView==null){
-            doorView=new DoorView();doorParams=params(dp(100),dp(146),WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+            doorView=new DoorView();doorParams=params(dp(100),dp(146),0);
+            applyTouchMode(doorParams);
             doorParams.alpha=0;wm.addView(doorView,doorParams);
         }
         doorParams.x=b.left+Math.round(motion.doorX*aw)+(size-doorParams.width)/2;
@@ -313,7 +328,7 @@ public class PetService extends Service {
         float doorOpacity=baseOpacity*motion.doorAlpha;
         Rect pr=new Rect(petParams.x,petParams.y,petParams.x+size,petParams.y+size);
         Rect dr=new Rect(doorParams.x,doorParams.y,doorParams.x+doorParams.width,doorParams.y+doorParams.height);
-        if(Build.VERSION.SDK_INT>=31&&Rect.intersects(pr,dr)){
+        if(passThrough&&Build.VERSION.SDK_INT>=31&&Rect.intersects(pr,dr)){
             float split=1-(float)Math.sqrt(1-baseOpacity);
             doorOpacity=Math.min(doorOpacity,split);petOpacity=Math.min(petOpacity,split);
         }
@@ -355,6 +370,7 @@ public class PetService extends Service {
                 if (now-lastPrefsCheck>1200) {
                     lastPrefsCheck=now;
                     motion.setQuiet(prefs.getBoolean("quiet",false));
+                    refreshOpacity();
                     int preferred=dp(prefs.getInt("size",178));
                     if(preferred!=size){size=preferred;petParams.width=petParams.height=size;}
                 }
@@ -362,7 +378,7 @@ public class PetService extends Service {
                 if (!lastBounds.equals(b)) placeControls(b);
                 final int aw = Math.max(1, b.width() - size);
                 final int ah = Math.max(1, b.height() - size);
-                motion.tick(dt, aw, ah, getResources().getDisplayMetrics().density);
+                motion.tick(dt, aw, ah, getResources().getDisplayMetrics().density,size/3.6f);
                 if(motion.activity!=observed){
                     observed=motion.activity;
                     if(observed!=MotionController.Activity.NONE){brain.observe(observed);saveBrain();if(brain.total%3==0&&SystemClock.uptimeMillis()>speechUntil)say(brain.announce(observed),false);}
@@ -370,6 +386,7 @@ public class PetService extends Service {
                 petParams.x = b.left + Math.round(motion.x * aw);
                 petParams.y = b.top + Math.round(motion.y * ah);
                 petParams.alpha=syncDoor(b,aw,ah);
+                pet.setVisibility(petParams.alpha<=.001f?View.INVISIBLE:View.VISIBLE);
                 wm.updateViewLayout(pet, petParams);
                 pet.invalidate();
                 long frameBudget=motion.gait>0||motion.activity!=MotionController.Activity.NONE||motion.manual?16:33;
@@ -499,7 +516,7 @@ public class PetService extends Service {
             float rideHeight=motion.activity==MotionController.Activity.SKATE||motion.activity==MotionController.Activity.SCOOTER?.12f:
                 motion.activity==MotionController.Activity.BIKE?.25f:
                 motion.activity==MotionController.Activity.BALLOON?-.08f:-.15f;
-            return oy-(y*(1-motion.landing*.10f+breath)+bob*Math.min(1,y/.58f)+motion.lift+motion.riding*rideHeight-motion.seated*.40f)*s+d*s*.22f;
+            return oy-(y*(1-motion.landing*.10f+breath*Math.min(1,y/.58f))+bob*Math.min(1,Math.max(0,(y-.12f)/.46f))+motion.lift+motion.riding*rideHeight-motion.seated*.40f)*s+d*s*.22f;
         }
         int tint(int color,float amount){
             int r=Color.red(color),g=Color.green(color),b=Color.blue(color);
@@ -1020,11 +1037,16 @@ public class PetService extends Service {
             float pitch=(bike||scooter?.10f*ride:0)+.04f*walk;
             for(int side:new int[]{-1,1}){
                 float a=motion.phase+(side==1?0:(float)Math.PI);
-                float stride=(float)Math.cos(a)*walk;
-                float swing=Math.max(0,(float)Math.sin(a))*walk;
+                float stride=MotionController.stepForward(a)*walk/MotionController.STEP_SPAN;
+                float swing=MotionController.stepLift(a)*walk;
                 float hx=side*.205f,hy=.63f,hz=-.02f;
-                float fx=side*.24f,fy=.105f+swing*.19f,fz=.04f+stride*.39f;
-                float kx=side*.24f,ky=.36f+swing*.075f,kz=.06f+stride*.28f+swing*.13f;
+                float fx=side*.24f,fy=.105f+swing,fz=.04f+MotionController.stepForward(a)*walk;
+                // Two-link knee solution in the sagittal plane, always
+                // bending forward rather than inverted behind the hip.
+                float dy=fy-hy,dz=fz-hz;
+                float distance=Math.max(.001f,(float)Math.hypot(dy,dz));
+                float bend=(float)Math.sqrt(Math.max(0,.325f*.325f-distance*distance*.25f));
+                float kx=side*.24f,ky=(hy+fy)*.5f+dz/distance*bend,kz=(hz+fz)*.5f-dy/distance*bend;
                 float tuck=Math.min(1,jumpPose*.83f);
                 fy=mix(fy,.30f,tuck);fz=mix(fz,.20f,tuck);
                 ky=mix(ky,.47f,tuck);kz=mix(kz,.43f,tuck);

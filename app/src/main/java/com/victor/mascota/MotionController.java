@@ -254,7 +254,28 @@ final class MotionController {
         }
     }
 
+    static final float STEP_SPAN=.33f, STANCE=.60f, TAU=(float)(2*Math.PI);
+    static float stepFraction(float phase){
+        float p=(phase/TAU)%1f;return p<0?p+1:p;
+    }
+    // Local +Z points forward. Stance slides backwards relative to
+    // the moving hip, while only swing carries the foot forward.
+    static float stepForward(float phase){
+        float u=stepFraction(phase);
+        if(u<STANCE)return STEP_SPAN*(1-2*u/STANCE);
+        float t=(u-STANCE)/(1-STANCE);float e=t*t*(3-2*t);
+        return STEP_SPAN*(2*e-1);
+    }
+    static float stepLift(float phase){
+        float u=stepFraction(phase);
+        if(u<=STANCE)return 0;
+        float t=(u-STANCE)/(1-STANCE);
+        return .19f*(float)Math.pow(Math.sin(Math.PI*t),1.25);
+    }
     void tick(float elapsed,float width,float height,float density){
+        tick(elapsed,width,height,density,178*density/3.6f);
+    }
+    void tick(float elapsed,float width,float height,float density,float modelScale){
         float dt=clamp(elapsed,0,.05f);
         animationClock=(animationClock+dt)%300f;
         width=Math.max(1,width);height=Math.max(1,height);
@@ -265,13 +286,20 @@ final class MotionController {
         float vx=manual?inputX:scene==Scene.WALK?autoX*easeWalk:0;
         float vy=manual?inputY:scene==Scene.WALK?autoY*easeWalk:0;
         float speed=(manual?MANUAL_SPEED_DP:AUTO_SPEED_DP)*density;
-        float nextX=clamp(x+vx*speed*dt/width,0,1),nextY=clamp(y+vy*speed*dt/height,0,1);
+        boolean wantsMove=Math.hypot(vx,vy)>.001;
+        float wantedYaw=wantsMove?(float)Math.atan2(vx,vy):0;
+        // Face the new direction before taking a step, especially when
+        // the joystick reverses; never translate backward while turning.
+        float predicted=wantsMove?angleTowards(heading,wantedYaw,dt*10.5f):heading;
+        float alignment=wantsMove?(float)Math.cos(wantedYaw-predicted):0;
+        float advance=wantsMove?smooth((alignment-.22f)/.78f):0;
+        float nextX=clamp(x+vx*speed*advance*dt/width,0,1),nextY=clamp(y+vy*speed*advance*dt/height,0,1);
         float actualX=(nextX-x)*width,actualY=(nextY-y)*height;
         x=nextX;y=nextY;
         boolean moving=Math.hypot(actualX,actualY)>.02;
-        if(!manual&&scene==Scene.WALK&&(sceneTime>=sceneLength||!moving||
+        if(!manual&&scene==Scene.WALK&&(sceneTime>=sceneLength||
                 (vx<0&&x<=0)||(vx>0&&x>=1)||(vy<0&&y<=0)||(vy>0&&y>=1)))pauseAfterWalk();
-        float target=moving?(float)Math.atan2(actualX,actualY):0;
+        float target=wantsMove?wantedYaw:0;
         // The entire vehicle and rider share this single, continuous yaw. It is
         // predicted through boarding, follows real velocity in motion, and holds
         // its last value through landing/dismounting instead of snapping.
@@ -294,13 +322,20 @@ final class MotionController {
         if(activity==Activity.TELESCOPE&&mini>0)target=.38f*mini;
         if(activity==Activity.BUBBLES&&mini>0)target=.18f*mini;
         float previous=heading;
-        heading=angleTowards(heading,target,dt*(travelling?4.8f:6.4f));
+        heading=angleTowards(heading,target,dt*(travelling?4.8f:wantsMove?10.5f:6.4f));
         float delta=(float)Math.atan2(Math.sin(heading-previous),Math.cos(heading-previous));
         float desiredLean=dt>0?clamp(delta/dt*.024f,-.11f,.11f):0;
         turnLean+=(desiredLean-turnLean)*Math.min(1,dt*8f);
-        float targetGait=doorWalking?.85f:moving?clamp((float)Math.hypot(vx,vy),0,1):0;
+        float travelled=doorWalking?(float)Math.hypot(rideX,rideY):(float)Math.hypot(actualX,actualY);
+        float targetGait=doorWalking?(travelled>.015f?.85f:0):moving?clamp((float)Math.hypot(vx,vy)*advance,0,1):0;
         gait+=(targetGait-gait)*Math.min(1,dt*11);
-        phase=(phase+dt*(manual?9f:6.8f)*gait)%6.2831855f;
+        // Advance the animation by distance instead of by wall clock. One
+        // stance moves -2*STEP_SPAN, so match cadence to the drawn size.
+        if(travelled>.001f&&(moving||doorWalking)){
+            float projected=(float)Math.sqrt(Math.sin(heading)*Math.sin(heading)+.22f*.22f*Math.cos(heading)*Math.cos(heading));
+            float cycleDistance=Math.max(1,modelScale*2*STEP_SPAN*Math.max(.60f,projected)/STANCE);
+            phase=(phase+TAU*travelled/cycleDistance)%TAU;
+        }
         if(gait<.01f)gait=0;
         if(jumping){
             jumpTime=Math.min(JUMP_SECONDS,jumpTime+dt);

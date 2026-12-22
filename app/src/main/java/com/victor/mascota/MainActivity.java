@@ -45,6 +45,7 @@ public class MainActivity extends Activity {
         Button send=new Button(this);send.setText("Enviar orden");l.addView(send);
         send.setOnClickListener(v->{String message=command.getText().toString().trim();if(!message.isEmpty())startMascot(message);});
         l.addView(text("Preferencias",17,0xffffdca5));
+        addSwitch(l,"Tocar iconos a través de la mascota (semitransparente)","passthrough",false);
         addSwitch(l,"Modo tranquilo · solo paseo","quiet",false);
         addSwitch(l,"Bocadillos de conversación","bubblespeech",true);
         addSwitch(l,"Leer respuestas con voz local (si disponible)","voice",false);
