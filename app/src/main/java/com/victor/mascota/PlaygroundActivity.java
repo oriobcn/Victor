@@ -180,9 +180,9 @@ public class PlaygroundActivity extends Activity {
                 float t=1-q.dust[i]/.46f;
                 for(int j=0;j<12;j++){
                     int k=j/2;
-                    float x=q.dustX[i]+(j%2==0?1:-1)*(.04f+t*(.24f+.15f*k));
-                    float y=-.13f-t*(1.12f-.16f*k)-.13f*(float)Math.sin(t*3.14f);
-                    float r=(.21f-.018f*k)*(1-t)*(1+2*t);
+                    float x=q.dustX[i]+(j%2==0?1:-1)*(.04f+t*(.88f+.31f*k));
+                    float y=-.13f-t*(.34f+.19f*(k%3))-.13f*(float)Math.sin(t*3.14f);
+                    float r=(.19f-.016f*k)*(1-t)*(1+2*t);
                     oval(c,0xffcb9464,x,y,r,r*.86f);
                     oval(c,k%2==0?0xffffedc5:0xfff9d79c,x,y-r*.18f,r*.94f,r*.79f);
                 }
