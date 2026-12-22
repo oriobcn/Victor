@@ -1,4 +1,4 @@
-# Mascota Viva 0.9
+# Mascota Viva 1.0
 
 Ardilla flotante Android, 21 actividades autónomas: silla de perfil, cohete con asiento, monopatín, patinete, pompas, baile, telescopio, siesta, regalo, bellota, pesca, paraguas, tambor, pintura, cometa, saludo, bicicleta, globo aerostático, puerta viajera y nube de lluvia y trepada con paracaídas.
 
@@ -6,7 +6,7 @@ Ardilla flotante Android, 21 actividades autónomas: silla de perfil, cohete con
 - Trepa por los lados, caída con gravedad y frenado de paracaídas, colisión con el suelo y aterrizaje sin rebote.
 - Vehículos y personaje se componen por profundidad y orientación compartida.
 
-- Mascota opaca por defecto, fondo transparente; modo opcional para pulsar a través en Android 12+. Tocar la ardilla mientras está libre hace que salude.
+- Mascota siempre opaca y fondo transparente. Silueta unificada, sombreado del pelaje continuo, orejas y cara rediseñadas y cola suave. Tocar la ardilla mientras está libre hace que salude.
 - Marcha con apoyo hacia atrás y balanceo hacia delante, rodilla articulada y cadencia por distancia.
 - El personaje gira según la trayectoria real al caminar y desplazarse en vehículos.
 - Salto único con flexión, brazos y sombra de contacto.

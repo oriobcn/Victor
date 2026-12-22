@@ -29,8 +29,6 @@ public class PetService extends Service {
     private SharedPreferences prefs;
     private String speech=""; private long speechUntil;
     private TextToSpeech tts; private boolean ttsReady;
-    private float baseOpacity=1;
-    private boolean passThrough;
     private final Rect lastBounds = new Rect();
     private PowerManager power;
     private boolean active;
@@ -69,9 +67,8 @@ public class PetService extends Service {
         try {
             pet = new PetView();
             petParams = params(size, size, 0);
-            refreshOpacity();
             pet.setOnClickListener(v->{if(!motion.manual&&motion.activity==MotionController.Activity.NONE)motion.requestActivity(MotionController.Activity.WAVE);});
-            petParams.alpha=baseOpacity;
+            petParams.alpha=1f;
             wm.addView(pet, petParams);
 
             toggle = controlButton("Control");
@@ -306,40 +303,23 @@ public class PetService extends Service {
             commandInput.requestFocus();commandInput.post(()->{if(commandInput!=null)getSystemService(InputMethodManager.class).showSoftInput(commandInput,InputMethodManager.SHOW_IMPLICIT);});
         }catch(RuntimeException e){closeCommands();}
     }
-    private void refreshOpacity(){
-        passThrough=prefs.getBoolean("passthrough",false);
-        baseOpacity=passThrough&&Build.VERSION.SDK_INT>=31?
-            Math.min(.8f,getSystemService(android.hardware.input.InputManager.class).getMaximumObscuringOpacityForTouch()):1f;
-        applyTouchMode(petParams);
-        if(doorParams!=null)applyTouchMode(doorParams);
-    }
-    private void applyTouchMode(WindowManager.LayoutParams p){
-        if(passThrough)p.flags|=WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-        else p.flags&=~WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
-    }
     private float syncDoor(Rect b,int aw,int ah){
-        // Keep the entire painted character fully opaque until the portal
-        // actually hides it; the unpainted background remains transparent.
-        float petOpacity=passThrough?baseOpacity*motion.petVisible:(motion.petVisible>.5f?1f:0f);
+        // Only the transparent canvas and the contact shadow are translucent.
+        // On the portal transition the squirrel is either visible at full
+        // opacity or hidden, never faded.
+        float petOpacity=motion.petVisible>.5f?1f:0f;
         if(motion.doorAlpha<=.001f){
             if(doorView!=null){remove(doorView);doorView=null;}
             return petOpacity;
         }
         if(doorView==null){
             doorView=new DoorView();doorParams=params(dp(100),dp(146),0);
-            applyTouchMode(doorParams);
             doorParams.alpha=0;wm.addView(doorView,doorParams);
         }
         doorParams.x=b.left+Math.round(motion.doorX*aw)+(size-doorParams.width)/2;
         doorParams.y=b.top+Math.round(motion.doorY*ah)+size-doorParams.height;
-        float doorOpacity=baseOpacity*motion.doorAlpha;
-        Rect pr=new Rect(petParams.x,petParams.y,petParams.x+size,petParams.y+size);
-        Rect dr=new Rect(doorParams.x,doorParams.y,doorParams.x+doorParams.width,doorParams.y+doorParams.height);
-        if(passThrough&&Build.VERSION.SDK_INT>=31&&Rect.intersects(pr,dr)){
-            float split=1-(float)Math.sqrt(1-baseOpacity);
-            doorOpacity=Math.min(doorOpacity,split);petOpacity=Math.min(petOpacity,split);
-        }
-        doorParams.alpha=doorOpacity;wm.updateViewLayout(doorView,doorParams);doorView.invalidate();
+        doorParams.alpha=motion.doorAlpha;
+        wm.updateViewLayout(doorView,doorParams);doorView.invalidate();
         return petOpacity;
     }
     private final class DoorView extends View{
@@ -377,7 +357,6 @@ public class PetService extends Service {
                 if (now-lastPrefsCheck>1200) {
                     lastPrefsCheck=now;
                     motion.setQuiet(prefs.getBoolean("quiet",false));
-                    refreshOpacity();
                 }
                 Rect b = safeBounds();
                 int preferred=fitSize(b);
@@ -479,27 +458,33 @@ public class PetService extends Service {
 
     /** Colorful projected mascot; all contours are drawn at native screen resolution. */
     private final class PetView extends View {
-        private static final int FUR = 0xffed8038;
-        private static final int DARK_FUR = 0xff9c401e;
-        private static final int CREAM = 0xffffe8bf;
-        private static final int INNER_EAR = 0xfffb9683;
-        private static final int EYE = 0xff24191b;
+        private static final int FUR = 0xffe98a40;
+        private static final int DARK_FUR = 0xffb66532;
+        private static final int CREAM = 0xffffeac9;
+        private static final int INNER_EAR = 0xffe99c82;
+        private static final int EYE = 0xff2e1d18;
         private static final int SCARF = 0xff14b6ae;
-        private static final int OUTLINE = 0xff713714;
+        private static final int OUTLINE = 0xff955022;
+        private static final int BASIC=0, EAR=1, BELLY=2, HEAD=3, INNER=4;
+        private Shader coatShader,creamShader;
+        private final Path skinPath=new Path(),shapePath=new Path();
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
         final ArrayList<Part> parts = new ArrayList<>();
         private float sin, cos, scale, ox, oy, sway, bob, breath, lean, edgeShiftX, edgeShiftY;
         PetView() { super(PetService.this); }
         final class Part {
-            float x,y,z, r,ry, ex,ey,ez;
-            int color;
-            boolean capsule, line;
+            float x,y,z, r,ry, ex,ey,ez,mx,my,mz,endRadius;
+            int color,shape;
+            boolean capsule, line, chain;
             Part(float a,float b,float d,float e,float f,int g,boolean edge){
                 x=a;y=b;z=d;r=e;ry=f;color=g;line=edge;
             }
         }
         void ball(float x,float y,float z,float r,float ry,int col){
             parts.add(new Part(x,y,z,r,ry,col,true));
+        }
+        void shapedBall(float x,float y,float z,float r,float ry,int col,int shape){
+            Part part=new Part(x,y,z,r,ry,col,true);part.shape=shape;parts.add(part);
         }
         void detail(float x,float y,float z,float r,float ry,int col){
             parts.add(new Part(x,y,z,r,ry,col,false));
@@ -509,8 +494,14 @@ public class PetService extends Service {
             part.capsule=true;part.ex=a;part.ey=b;part.ez=d;
             parts.add(part);
         }
+        void limbChain(float x,float y,float z,float mx,float my,float mz,float ex,float ey,float ez,float r,float endR){
+            Part part=new Part(x,y,z,r,r,FUR,true);
+            part.capsule=true;part.chain=true;part.mx=mx;part.my=my;part.mz=mz;part.ex=ex;part.ey=ey;part.ez=ez;part.endRadius=endR;
+            parts.add(part);
+        }
         float depth(float x,float z){ return -x*sin+z*cos; }
         float depth(Part p){
+            if(p.chain)return (depth(p.x,p.z)+2*depth(p.mx,p.mz)+depth(p.ex,p.ez))*.25f;
             if (p.capsule) return (depth(p.x,p.z)+depth(p.ex,p.ez))*.5f;
             return depth(p.x,p.z);
         }
@@ -531,39 +522,120 @@ public class PetService extends Service {
             else{float k=1+amount;r=Math.round(r*k);g=Math.round(g*k);b=Math.round(b*k);}
             return Color.rgb(r,g,b);
         }
+        private final float[] chainX=new float[17],chainY=new float[17],chainR=new float[17],chainNX=new float[17],chainNY=new float[17];
+        private void curvedLimb(Part p,Path out,float r,float cx,float cy,float ex,float ey){
+            float jx=partX(p.mx,p.my,p.mz),jy=sy(p.mx,p.my,p.mz);
+            float er=p.endRadius*scale*(1+depth(p)*.08f);
+            // Quadratic sweep through the actual joint with a rounded elbow
+            // and progressively tapered wrist/ankle. The whole limb is one path.
+            for(int i=0;i<17;i++){
+                float t=i/16f,u=1-t;
+                float bx=2*jx-(cx+ex)*.5f,by=2*jy-(cy+ey)*.5f;
+                chainX[i]=u*u*cx+2*u*t*bx+t*t*ex;
+                chainY[i]=u*u*cy+2*u*t*by+t*t*ey;
+                chainR[i]=r+(er-r)*t;
+            }
+            for(int i=0;i<17;i++){
+                int a=Math.max(0,i-1),b=Math.min(16,i+1);
+                float dx=chainX[b]-chainX[a],dy=chainY[b]-chainY[a],len=Math.max(.001f,(float)Math.hypot(dx,dy));
+                chainNX[i]=-dy/len*chainR[i];chainNY[i]=dx/len*chainR[i];
+            }
+            out.moveTo(chainX[0]-chainNX[0],chainY[0]-chainNY[0]);
+            for(int i=1;i<17;i++)out.lineTo(chainX[i]-chainNX[i],chainY[i]-chainNY[i]);
+            for(int i=16;i>=0;i--)out.lineTo(chainX[i]+chainNX[i],chainY[i]+chainNY[i]);
+            out.close();out.addCircle(cx,cy,r,Path.Direction.CW);out.addCircle(ex,ey,er,Path.Direction.CW);
+        }
+        private boolean fur(Part p){return p.capsule||p.color==FUR||p.color==DARK_FUR;}
+        private float partX(float x,float y,float z){return sx(x,z)+lean*(y-.65f)*scale;}
+        private void pathFor(Part p,Path out){
+            out.reset();
+            float s=scale*(1+depth(p)*.08f);
+            float cx=partX(p.x,p.y,p.z),cy=sy(p.x,p.y,p.z);
+            float rx=p.r*s,ry=p.ry*s;
+            if(p.capsule){
+                float ex=partX(p.ex,p.ey,p.ez),ey=sy(p.ex,p.ey,p.ez);
+                if(p.chain){curvedLimb(p,out,rx,cx,cy,ex,ey);return;}
+                float dx=ex-cx,dy=ey-cy,l=(float)Math.hypot(dx,dy);
+                if(l<.001f){out.addCircle(cx,cy,rx,Path.Direction.CW);return;}
+                float nx=-dy/l*rx,ny=dx/l*rx;
+                out.moveTo(cx-nx,cy-ny);out.lineTo(ex-nx,ey-ny);out.lineTo(ex+nx,ey+ny);out.lineTo(cx+nx,cy+ny);out.close();
+                out.addCircle(cx,cy,rx,Path.Direction.CW);out.addCircle(ex,ey,rx,Path.Direction.CW);
+            }else if(p.shape==HEAD){
+                out.moveTo(cx,cy-ry);
+                out.cubicTo(cx+rx*.83f,cy-ry*.98f,cx+rx*.98f,cy-ry*.4f,cx+rx,cy+ry*.02f);
+                out.cubicTo(cx+rx*1.07f,cy+ry*.53f,cx+rx*.63f,cy+ry*.98f,cx,cy+ry);
+                out.cubicTo(cx-rx*.63f,cy+ry*.98f,cx-rx*1.07f,cy+ry*.53f,cx-rx,cy+ry*.02f);
+                out.cubicTo(cx-rx*.98f,cy-ry*.4f,cx-rx*.83f,cy-ry*.98f,cx,cy-ry);out.close();
+            }else if(p.shape==EAR||p.shape==INNER){
+                float tilt=p.x<0?-1:1;
+                float top=cx+tilt*rx*.30f;
+                out.moveTo(top,cy-ry);out.cubicTo(cx+rx*.7f,cy-ry*1.02f,cx+rx,cy-ry*.35f,cx+rx*.9f,cy+ry*.28f);
+                out.cubicTo(cx+rx*.75f,cy+ry*.96f,cx-rx*.60f,cy+ry*1.05f,cx-rx*.84f,cy+ry*.31f);
+                out.cubicTo(cx-rx,cy-ry*.32f,top-rx*.68f,cy-ry*1.02f,top,cy-ry);out.close();
+            }else if(p.shape==BELLY){
+                out.moveTo(cx,cy-ry);
+                out.cubicTo(cx+rx*.65f,cy-ry*.92f,cx+rx,cy-ry*.12f,cx+rx,cy+ry*.30f);
+                out.cubicTo(cx+rx,cy+ry*1.17f,cx-rx,cy+ry*1.17f,cx-rx,cy+ry*.30f);
+                out.cubicTo(cx-rx,cy-ry*.12f,cx-rx*.65f,cy-ry*.92f,cx,cy-ry);out.close();
+            }else out.addOval(cx-rx,cy-ry,cx+rx,cy+ry,Path.Direction.CW);
+        }
+        private void prepareCoat(){
+            coatShader=new LinearGradient(ox-scale*.7f,oy-scale*2.55f,ox+scale*.65f,oy+scale*.20f,
+                new int[]{0xffffc37f,0xfff0a15b,0xffdf7c37,0xffba5427},
+                new float[]{0,.34f,.69f,1},Shader.TileMode.CLAMP);
+            creamShader=new LinearGradient(ox-scale*.25f,oy-scale*2.05f,ox+scale*.23f,oy-scale*.16f,
+                new int[]{0xfffff4de,0xffffe5b9,0xffedc28a},null,Shader.TileMode.CLAMP);
+        }
+        // Union the base geometry first. Antialiasing can never uncover the
+        // wallpaper at a joint, and the outline exists only at the silhouette.
+        private void drawSkin(Canvas c){
+            skinPath.reset();
+            for(Part part:parts){
+                if(!part.line)continue;
+                pathFor(part,shapePath);skinPath.op(shapePath,Path.Op.UNION);
+            }
+            skinPath.op(tailPath,Path.Op.UNION);
+            paint.setShader(null);paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(.9f,dp(.65f)));paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setColor(0xffa45a2e);c.drawPath(skinPath,paint);
+            paint.setStyle(Paint.Style.FILL);paint.setShader(coatShader);
+            c.drawPath(skinPath,paint);paint.setShader(null);
+        }
+        private void softTone(Canvas c,Path shape,float cx,float cy,float radius,int color){
+            if(radius<1)return;
+            // Composite soft lighting OVER opaque fur, never transparency
+            // against the wallpaper. Its edge falls to zero before the joint.
+            paint.setShader(new RadialGradient(cx,cy,radius,new int[]{color,color&0x00ffffff},null,Shader.TileMode.CLAMP));
+            c.drawPath(shape,paint);paint.setShader(null);
+        }
         void drawPart(Canvas c,Part p){
             float d=depth(p),s=scale*(1+d*.08f);
-            float cx=sx(p.x,p.z)+lean*(p.y-.65f)*scale,cy=sy(p.x,p.y,p.z);
-            float edge=Math.max(.85f,dp(.9f));
-            paint.setShader(null);
-            paint.setStyle(Paint.Style.FILL);
-            if(p.capsule){
-                float ex=sx(p.ex,p.ez)+lean*(p.ey-.65f)*scale,ey=sy(p.ex,p.ey,p.ez);
-                paint.setStrokeCap(Paint.Cap.ROUND);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(p.r*s*2+edge*2);
-                paint.setColor(OUTLINE);c.drawLine(cx,cy,ex,ey,paint);
-                paint.setStrokeWidth(p.r*s*2);
-                paint.setColor(p.color);c.drawLine(cx,cy,ex,ey,paint);
-                paint.setStyle(Paint.Style.FILL);
-                return;
-            }
-            float rx=p.r*s,ry=p.ry*s;
-            // Thin warm outlines remain sharp against light or dark wallpaper.
-            RectF oval=new RectF(cx-rx,cy-ry,cx+rx,cy+ry);
-            if(p.line&&rx>edge*2){
-                paint.setColor(p.color==CREAM?tint(CREAM,-.28f):OUTLINE);
-                c.drawOval(cx-rx-edge,cy-ry-edge,cx+rx+edge,cy+ry+edge,paint);
-            }
-            if(p.color==EYE||!p.line){
-                paint.setColor(p.color);
-            } else {
-                // Short, warm tonal range rather than the old grey/black gradient.
+            float cx=partX(p.x,p.y,p.z),cy=sy(p.x,p.y,p.z);
+            pathFor(p,shapePath);
+            paint.setShader(null);paint.setStyle(Paint.Style.FILL);
+            if(fur(p)){
+                // Exactly the same world-space coat gradient across all
+                // shoulders, wrists, knees, hips and ears.
+                paint.setShader(coatShader);c.drawPath(shapePath,paint);paint.setShader(null);
+                if(p.capsule){
+                    float mx=(cx+partX(p.ex,p.ey,p.ez))*.5f,my=(cy+sy(p.ex,p.ey,p.ez))*.5f;
+                    softTone(c,shapePath,mx,my,p.r*s*1.2f,d<0?0x16a24e28:0x18ffcf91);
+                }else if(p.color==DARK_FUR){
+                    softTone(c,shapePath,cx,cy,p.r*s*1.20f,0x55a55325);
+                }else{
+                    float r=Math.min(p.r,p.ry)*s;
+                    softTone(c,shapePath,cx-r*.17f,cy-r*.22f,r*.93f,0x36fff0c1);
+                }
+            }else if(p.line&&p.color==CREAM){
+                paint.setShader(creamShader);c.drawPath(shapePath,paint);
+            }else if(p.line){
+                float ry=p.ry*s;
                 paint.setShader(new LinearGradient(cx,cy-ry,cx,cy+ry,
-                    new int[]{tint(p.color,.28f),p.color,tint(p.color,-.19f)},
-                    new float[]{0,.48f,1},Shader.TileMode.CLAMP));
+                    new int[]{tint(p.color,.14f),p.color,tint(p.color,-.09f)},null,Shader.TileMode.CLAMP));
+                c.drawPath(shapePath,paint);
+            }else{
+                paint.setColor(p.color);c.drawPath(shapePath,paint);
             }
-            c.drawOval(oval,paint);
             paint.setShader(null);
         }
         private void coloredRect(Canvas c,RectF rect,float radius,int color,int border){
@@ -656,6 +728,10 @@ public class PetService extends Service {
                 if(i==0)vpath.moveTo(xx,yy);else vpath.lineTo(xx,yy);
             }
             vpath.close();vp.setShader(null);vp.setStyle(Paint.Style.FILL);vp.setColor(color);c.drawPath(vpath,vp);
+            // Overlap the antialiased boundary of adjacent solid mesh faces.
+            // No wallpaper should show through a tessellated hull.
+            vp.setStyle(Paint.Style.STROKE);vp.setStrokeWidth(Math.max(1.05f,scale*.012f));vp.setStrokeJoin(Paint.Join.ROUND);
+            c.drawPath(vpath,vp);vp.setStyle(Paint.Style.FILL);
         }
         private void line3(Canvas c,int color,float thickness,float x1,float y1,float z1,float x2,float y2,float z2){
             if(queueVehicle){vehicleUnit(c,(orderDepth(x1,y1,z1)+orderDepth(x2,y2,z2))*.5f,()->line3(c,color,thickness,x1,y1,z1,x2,y2,z2));return;}
@@ -700,6 +776,18 @@ public class PetService extends Service {
                 for(int i=0;i<pts.length;i+=3)sum+=depth(pts[i],pts[i+2])+.055f*pts[i+1];
                 d=sum/(pts.length/3);}
         }
+        private void hullUndercoat(Canvas c,ArrayList<Face> faces){
+            Path solid=new Path(),piece=new Path();
+            for(Face f:faces){
+                piece.reset();
+                for(int i=0;i<f.pts.length;i+=3){
+                    float px=worldX(f.pts[i],f.pts[i+2]),py=worldY(f.pts[i],f.pts[i+1],f.pts[i+2]);
+                    if(i==0)piece.moveTo(px,py);else piece.lineTo(px,py);
+                }
+                piece.close();solid.op(piece,Path.Op.UNION);
+            }
+            vp.setShader(null);vp.setStyle(Paint.Style.FILL);vp.setColor(0xffefd6a8);c.drawPath(solid,vp);
+        }
         private void faces(Canvas c,ArrayList<Face> faces,boolean frontOnly){
             faces.sort(Comparator.comparingDouble(f->f.d));
             for(Face f:faces)if(!frontOnly||f.d>0)poly3(c,f.color,f.pts);
@@ -729,6 +817,7 @@ public class PetService extends Service {
                     rr[i]*cb,.36f+rr[i]*sb,zz[i],rr[i+1]*cb,.36f+rr[i+1]*sb,zz[i+1],
                     rr[i+1]*ca,.36f+rr[i+1]*sa,zz[i+1]));
             }
+            if(queueVehicle)vehicleUnit(c,-5,()->hullUndercoat(c,mesh));else hullUndercoat(c,mesh);
             faces(c,mesh,false);
             horizontalDisc(c,0xff7c4437,.69f,0,-.03f,.30f,.40f);
             horizontalDisc(c,0xff26394c,.70f,0,-.03f,.255f,.34f);
@@ -1076,16 +1165,17 @@ public class PetService extends Service {
         // A continuous tapered silhouette instead of disconnected spheres.
         private final Path tailPath=new Path();
         private final float[] tx=new float[21],ty=new float[21],nx=new float[21],ny=new float[21],tr=new float[21];
-        private void drawTail(Canvas c){
-            float wave=(float)Math.sin(motion.animationClock*2.7f-motion.phase*.35f)*(.065f+.08f*motion.gait);
+        private void buildTail(){
+            float wave=(float)Math.sin(motion.animationClock*2.35f-motion.phase*.35f)*(.06f+.07f*motion.gait);
             for(int i=0;i<21;i++){
                 float t=i/20f;
-                float x=wave*t*t+((float)Math.sin(t*2.5f)*.10f+lean*.7f)*t;
-                float y=.67f+1.50f*t-.12f*t*t;
-                float z=-.27f-1.10f*(float)Math.sin(t*2.05f);
-                tx[i]=sx(x,z)+lean*(y-.65f)*scale;
-                ty[i]=sy(x,y,z);
-                tr[i]=scale*(.065f+.31f*(float)Math.pow(Math.sin(Math.PI*t),.78));
+                float x=wave*t*t+.24f*(float)Math.sin(t*2.0f)+lean*.7f*t;
+                float y=.64f+1.50f*t-.12f*t*t;
+                // Big curved tail turning gently back towards the head.
+                float z=-.23f-.91f*(float)Math.sin(t*1.85f);
+                tx[i]=partX(x,y,z);ty[i]=sy(x,y,z);
+                float fluff=(float)Math.pow(Math.max(0,Math.sin(Math.PI*t)),.66);
+                tr[i]=scale*(.065f+.38f*fluff)*(1-.18f*Math.abs(cos));
             }
             for(int i=0;i<21;i++){
                 int a=Math.max(i-1,0),b=Math.min(i+1,20);
@@ -1093,24 +1183,25 @@ public class PetService extends Service {
                 nx[i]=-dy/l;ny[i]=dx/l;
             }
             tailPath.reset();
-            for(int i=0;i<21;i++){
+            tailPath.moveTo(tx[0]+nx[0]*tr[0],ty[0]+ny[0]*tr[0]);
+            for(int i=1;i<21;i++){
                 float x=tx[i]+nx[i]*tr[i],y=ty[i]+ny[i]*tr[i];
-                if(i==0)tailPath.moveTo(x,y);else tailPath.lineTo(x,y);
+                float px=tx[i-1]+nx[i-1]*tr[i-1],py=ty[i-1]+ny[i-1]*tr[i-1];
+                tailPath.quadTo(px,py,(px+x)*.5f,(py+y)*.5f);
             }
-            for(int i=20;i>=0;i--)tailPath.lineTo(tx[i]-nx[i]*tr[i],ty[i]-ny[i]*tr[i]);
+            tailPath.quadTo(tx[20]+nx[20]*tr[20],ty[20]+ny[20]*tr[20],tx[20]-nx[20]*tr[20],ty[20]-ny[20]*tr[20]);
+            for(int i=19;i>=0;i--){
+                float x=tx[i]-nx[i]*tr[i],y=ty[i]-ny[i]*tr[i];
+                float px=tx[i+1]-nx[i+1]*tr[i+1],py=ty[i+1]-ny[i+1]*tr[i+1];
+                tailPath.quadTo(px,py,(px+x)*.5f,(py+y)*.5f);
+            }
             tailPath.close();
-            paint.setShader(new LinearGradient(tx[8]-scale*.3f,ty[20],tx[8]+scale*.45f,ty[0],
-                new int[]{0xffffc369,0xffe7863b,0xff954222},null,Shader.TileMode.CLAMP));
+        }
+        private void drawTail(Canvas c){
+            paint.setShader(new LinearGradient(tx[11]-scale*.3f,ty[20],tx[8]+scale*.40f,ty[0],
+                new int[]{0xffffc887,0xffe99447,0xffc8672c,0xffbe5b25},null,Shader.TileMode.CLAMP));
             paint.setStyle(Paint.Style.FILL);c.drawPath(tailPath,paint);paint.setShader(null);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeJoin(Paint.Join.ROUND);
-            paint.setStrokeWidth(Math.max(1,dp(1)));paint.setColor(OUTLINE);c.drawPath(tailPath,paint);
-            paint.setStyle(Paint.Style.FILL);
-            int save=c.save();c.clipPath(tailPath);
-            paint.setColor(0x55ffe0a2);
-            for(int i=4;i<18;i+=2){
-                c.drawOval(tx[i]-tr[i]*.32f,ty[i]-scale*.08f,tx[i]+tr[i]*.32f,ty[i]+scale*.08f,paint);
-            }
-            c.restoreToCount(save);
+            softTone(c,tailPath,tx[12]-scale*.10f,ty[12]-scale*.12f,scale*.56f,0x55ffe1a7);
         }
         private float mix(float a,float b,float t){return a+(b-a)*t;}
         @Override protected void onDraw(Canvas c){
@@ -1178,17 +1269,22 @@ public class PetService extends Service {
                 }else if(rocket||balloon){
                     fy=mix(fy,.31f,ride);fz=mix(fz,.23f,ride);
                     ky=mix(ky,.54f,ride);kz=mix(kz,.34f,ride);
-                    if(rocket){hy=mix(hy,.59f,ride);hz=mix(hz,-.08f,ride);}
+                    if(rocket){
+                        hx=mix(hx,side*.13f,ride);kx=mix(kx,side*.13f,ride);fx=mix(fx,side*.12f,ride);
+                        hy=mix(hy,.59f,ride);hz=mix(hz,-.10f,ride);
+                        fy=mix(fy,.48f,ride);fz=mix(fz,.20f,ride);ky=mix(ky,.56f,ride);kz=mix(kz,.13f,ride);
+                    }
                 }
                 float reach=(float)Math.sin(a);
                 fy=mix(fy,.22f+.24f*Math.max(0,reach),climb);
                 fz=mix(fz,.43f,climb);ky=mix(ky,.48f+.12f*Math.max(0,reach),climb);kz=mix(kz,.36f,climb);
                 fy=mix(fy,.19f+.05f*side,para);fz=mix(fz,.22f,para);
                 ky=mix(ky,.46f,para);kz=mix(kz,.35f,para);
-                limb(hx,hy,hz,kx,ky,kz,.145f,FUR);
-                limb(kx,ky,kz,fx,fy,fz,.112f,0xffc15b29);
-                ball(fx,fy,fz+.055f,.151f,.087f,DARK_FUR);
-                detail(fx,fy+.035f,fz+.16f,.095f,.032f,0xffeb9c57);
+                if(!rocket||ride<.94f){
+                    limbChain(hx,hy,hz,kx,ky,kz,fx,fy,fz,.146f,.117f);
+                    ball(fx,fy,fz+.055f,.151f,.087f,FUR);
+                    detail(fx,fy+.045f,fz+.16f,.058f,.019f,0xffed9f5b);
+                }
                 float gesture=(dancing?(.28f+side*dance*.32f)*motion.mini:0)+jumpPose*.28f;
                 if(side==1&&(motion.activity==MotionController.Activity.BUBBLES||motion.activity==MotionController.Activity.TELESCOPE||motion.activity==MotionController.Activity.PRESENT||motion.activity==MotionController.Activity.ACORN||motion.activity==MotionController.Activity.FISH||motion.activity==MotionController.Activity.UMBRELLA||motion.activity==MotionController.Activity.PAINT||motion.activity==MotionController.Activity.KITE))
                     gesture+=.42f*motion.mini;
@@ -1214,42 +1310,54 @@ public class PetService extends Service {
                 handZ=mix(handZ,.60f,climb);elbowY=mix(elbowY,1.25f-.17f*reach,climb);elbowZ=mix(elbowZ,.32f,climb);
                 handX=mix(handX,side*.49f,para);handY=mix(handY,1.47f,para);handZ=mix(handZ,.10f,para);
                 elbowX=mix(elbowX,side*.53f,para);elbowY=mix(elbowY,1.19f,para);
-                limb(ax,ay,az,elbowX,elbowY,elbowZ,.119f,FUR);
-                limb(elbowX,elbowY,elbowZ,handX,handY,handZ,.091f,0xffe67735);
-                ball(handX,handY,handZ,.119f,.115f,DARK_FUR);
-                detail(handX,handY+.03f,handZ+.075f,.072f,.055f,CREAM);
+                limbChain(ax,ay,az,elbowX,elbowY,elbowZ,handX,handY,handZ,.123f,.096f);
+                ball(handX,handY,handZ,.115f,.108f,FUR);
+                detail(handX,handY+.035f,handZ+.075f,.048f,.028f,0xfff2b575);
             }
-            ball(0,.71f,-.015f,.33f,.21f,0xffcb612d);
-            ball(0,.98f,pitch*.45f,.37f,.43f,FUR);
-            ball(0,.92f,.27f+pitch*.45f,.243f,.29f,CREAM);
+            ball(0,.71f,-.015f,.34f,.24f,FUR);
+            shapedBall(0,.99f,pitch*.45f,.385f,.47f,FUR,BELLY);
+            if(cos>-.32f)shapedBall(0,.94f,.275f+pitch*.45f,.255f,.36f,CREAM,BELLY);
             ball(0,1.27f,.10f+pitch,.34f,.09f,SCARF);
             ball(.13f,1.21f,.31f+pitch,.085f,.13f,SCARF);
             detail(.13f,1.23f,.40f+pitch,.035f,.043f,0xffa4efe0);
             float headY=1.60f+.018f*(float)Math.sin(motion.phase)*walk;
             float headZ=pitch+.018f*(float)Math.sin(motion.animationClock*1.7f);
-            ball(0,headY,headZ,.47f,.405f,FUR);
+            shapedBall(0,headY,headZ,.49f,.43f,FUR,HEAD);
+            // Longer, soft squirrel ears with an inner warm pink insert.
             float blinkClock=motion.animationClock%4.7f;
             float open=napping&&motion.seated>.5f?.05f:blinkClock>4.49f?Math.max(.06f,Math.abs(blinkClock-4.595f)/.105f):1;
             for(int side:new int[]{-1,1}){
                 float earMove=(float)Math.sin(motion.phase-side*.7f)*walk*.035f;
-                ball(side*.34f,headY+.37f+earMove,headZ-.015f,.16f,.205f,DARK_FUR);
-                ball(side*.34f,headY+.37f+earMove,headZ+.1f,.103f,.145f,INNER_EAR);
-                detail(side*.34f,headY+.42f+earMove,headZ+.17f,.057f,.079f,0xffffbf99);
-                ball(side*.29f,headY-.125f,headZ+.26f,.19f,.15f,0xfff4a35c);
-                ball(side*.19f,headY+.05f,headZ+.37f,.144f,.165f,CREAM);
-                detail(side*.19f,headY+.05f,headZ+.505f,.096f,.118f*open,0xff824427);
-                detail(side*.19f,headY+.05f,headZ+.548f,.068f,.093f*open,EYE);
-                if(open>.45f){
-                    detail(side*.19f-.023f,headY+.086f,headZ+.61f,.026f,.034f,Color.WHITE);
-                    detail(side*.19f+.025f,headY+.005f,headZ+.60f,.012f,.014f,0xffffd6a5);
+                shapedBall(side*.34f,headY+.37f+earMove,headZ-.015f,.163f,.225f,FUR,EAR);
+                float visible=-side*sin*.48f+cos*.88f;
+                if(visible>-.24f){
+                    shapedBall(side*.34f,headY+.38f+earMove,headZ+.115f,.105f,.151f,INNER_EAR,INNER);
                 }
-                detail(side*.19f,headY+.221f,headZ+.421f,.104f,.025f,0xff9a481f);
-                ball(side*.117f,headY-.118f,headZ+.419f,.155f,.118f,CREAM);
+                if(visible>-.08f){
+                    float width=.38f+.62f*Math.min(1,Math.max(0,visible));
+                    ball(side*.172f,headY+.035f,headZ+.385f,.143f*width,.168f,CREAM);
+                    detail(side*.172f,headY+.035f,headZ+.421f,.097f*width,.124f*open,0xff794228);
+                    detail(side*.172f,headY+.035f,headZ+.438f,.072f*width,.097f*open,EYE);
+                    if(open>.45f){
+                        detail(side*.172f-.023f,headY+.078f,headZ+.464f,.028f*width,.035f,0xfffffbef);
+                        detail(side*.172f+.024f,headY-.012f,headZ+.46f,.012f*width,.015f,0xffffd6a5);
+                    }
+                    detail(side*.172f,headY+.21f,headZ+.41f,.091f*width,.018f,0xffa65b30);
+                }
             }
-            ball(0,headY+.30f,headZ+.24f,.105f,.122f,0xffffbd72);
-            detail(0,headY-.118f,headZ+.563f,.087f,.056f,EYE);
-            detail(-.026f,headY-.10f,headZ+.616f,.026f,.016f,0xffffded0);
-            detail(0,headY-.201f,headZ+.51f,.049f,.019f,0xffa95037);
+            // One cream muzzle instead of two outlined cheek "balls".
+            if(cos>-.35f){
+                ball(0,headY-.135f,headZ+.402f,.224f,.132f,CREAM);
+                detail(0,headY-.105f,headZ+.525f,.084f,.052f,EYE);
+                detail(-.022f,headY-.089f,headZ+.55f,.023f,.013f,0xfff4d0b1);
+                detail(0,headY-.201f,headZ+.49f,.044f,.017f,0xff9a533a);
+                // Tiny whisker dots, not separate cheek joints.
+                for(int sgn:new int[]{-1,1}){
+                    detail(sgn*.13f,headY-.144f,headZ+.47f,.013f,.013f,0xffb67d50);
+                    detail(sgn*.17f,headY-.17f,headZ+.458f,.011f,.011f,0xffb67d50);
+                }
+            }
+            prepareCoat();buildTail();
             // A compact contact shadow, not a blurred halo.
             paint.setShader(null);paint.setStyle(Paint.Style.FILL);paint.setColor(0x350c0805);
             if(motion.rocket<.001f || motion.flame<.001f){
@@ -1259,9 +1367,9 @@ public class PetService extends Service {
             }
             chairBack(c);
             boolean depthRide=(rocket&&motion.rocket>.001f)||((bike||scooter||skate)&&motion.mini>.001f);
-            if(depthRide)renderRider(c,rocket);
+            if(depthRide){drawSkin(c);renderRider(c,rocket);}
             else{
-                miniProps(c,false);drawParachute(c,false);
+                miniProps(c,false);drawParachute(c,false);drawSkin(c);
                 if(cos>=-.12f)drawTail(c);
                 parts.sort(Comparator.comparingDouble(this::depth));
                 for(Part part:parts)drawPart(c,part);
