@@ -202,7 +202,7 @@ public class PetService extends Service {
             jumpButton = controlButton("Saltar");
             jumpButton.setContentDescription("Hacer un salto");
             jumpParams = params(dp(88), dp(48), 0);
-            jumpButton.setOnClickListener(v -> motion.jump());
+            PressAction.bind(jumpButton, () -> motion.jump());
             wm.addView(jumpButton, jumpParams);
             placeControls(safeBounds());
         } catch (RuntimeException e) {

@@ -65,7 +65,7 @@ public class PlaygroundActivity extends Activity {
         FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(dp(128),dp(128),Gravity.BOTTOM|Gravity.LEFT);
         sp.setMargins(dp(16),0,0,dp(22));root.addView(stick,sp);
         action=button("Saltar");FrameLayout.LayoutParams ap=new FrameLayout.LayoutParams(dp(105),dp(60),Gravity.BOTTOM|Gravity.RIGHT);
-        ap.setMargins(0,0,dp(20),dp(37));root.addView(action,ap);action.setOnClickListener(v->world.action());
+        ap.setMargins(0,0,dp(20),dp(37));root.addView(action,ap);PressAction.bind(action, () -> world.action());
         setContentView(root);
     }
     private Button button(String text){
