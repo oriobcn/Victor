@@ -19,7 +19,7 @@ public final class MotionControllerTest {
         EnumSet<MotionController.Activity> seen=EnumSet.noneOf(MotionController.Activity.class);
         float flightFirstX=0;
         boolean flightStarted=false;
-        for(int i=0;i<11000;i++){
+        for(int i=0;i<27000;i++){
             m.tick(.02f,600,1100,2);
             check(m.lift==0,"autonomous jump or rebound");
             check(m.x>=0&&m.x<=1&&m.y>=0&&m.y<=1,"screen bounds");
@@ -33,7 +33,7 @@ public final class MotionControllerTest {
                 if(Math.abs(m.x-flightFirstX)>.09f)flew=true;
             }
         }
-        check(pause,"pause and look forward");check(sat && flew && seen.size()==8,"all eight activities occur");
+        check(pause,"pause and look forward");check(sat && flew && seen.size()==19,"all nineteen activities occur");
         m.setQuiet(true);tick(m,1500);check(m.activity==MotionController.Activity.NONE,"quiet only walks");
         m.surprise();tick(m,40);check(m.activity!=MotionController.Activity.NONE,"surprise works in quiet mode");m.setQuiet(false);
         m.setManual(true);check(m.chair==0&&m.rocket==0&&m.seated==0&&m.riding==0&&m.mini==0,"manual cancels props");
@@ -58,13 +58,33 @@ public final class MotionControllerTest {
         MotionController burst=new MotionController(new Random(17));
         EnumSet<MotionController.Activity> batch=EnumSet.noneOf(MotionController.Activity.class);
         MotionController.Activity previous=MotionController.Activity.NONE;
-        for(int i=0;i<24;i++){
+        for(int i=0;i<57;i++){
             burst.surprise();
             check(burst.activity!=previous,"no immediate repeated scene");
-            check(batch.add(burst.activity),"no repeats within eight activity bag");
+            check(batch.add(burst.activity),"no repeats within activity bag");
             previous=burst.activity;
-            if((i+1)%8==0){check(batch.size()==8,"all eight activities in bag");batch.clear();}
+            if((i+1)%19==0){check(batch.size()==19,"all nineteen activities in bag");batch.clear();}
         }
-        System.out.println("PASS: walking, camera pause, all eight activities, rocket flight, quiet/surprise, manual joystick and single jump without rebound");
+        PetBrain brain=new PetBrain(new Random(5));
+        check(brain.interpret("Por favor, monta en bicicleta").activity==MotionController.Activity.BIKE,"Spanish bicycle command");
+        check(brain.interpret("Abre la puerta").activity==MotionController.Activity.DOOR,"door command");
+        check(brain.interpret("Vuela la cometa").activity==MotionController.Activity.KITE,"kite command");
+        check(brain.interpret("no bailes").action==PetBrain.Action.QUIET,"negated command");
+        check(brain.interpret("¿Cómo estás?").action==PetBrain.Action.REPLY,"mood reply");
+        MotionController door=new MotionController(new Random(10));
+        door.requestActivity(MotionController.Activity.DOOR);
+        float firstDoorX=door.doorX; boolean hidden=false,secondDoor=false,exited=false;
+        for(int i=0;i<800;i++){
+            tick(door,1);
+            if(door.petVisible==0)hidden=true;
+            if(door.doorAlpha>.5f&&Math.abs(door.doorX-firstDoorX)>.3f)secondDoor=true;
+            if(hidden&&door.petVisible==1&&secondDoor)exited=true;
+        }
+        check(hidden&&secondDoor&&exited,"door disappears and mascot exits elsewhere");
+        MotionController bike=new MotionController(new Random(9));
+        bike.x=.2f;bike.requestActivity(MotionController.Activity.BIKE);
+        tick(bike,100);check(Math.sin(bike.heading)>.4,"bike faces travel direction");
+        bike.setManual(true);check(bike.petVisible==1&&bike.doorAlpha==0,"manual restores visibility");
+        System.out.println("PASS: walking, camera pause, all nineteen activities, rocket flight, quiet/surprise, manual joystick and single jump without rebound");
     }
 }

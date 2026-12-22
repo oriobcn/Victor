@@ -1,14 +1,14 @@
-# Mascota Viva 0.5
+# Mascota Viva 0.6
 
-Compañera flotante de escritorio para Android 8 o posterior. Pasea lentamente, se detiene y mira al frente. Alterna ocho momentos sin repetir uno antes de completar la ronda: silla, cohete, skate, burbujas, baile, telescopio, siesta y regalo.
+Ardilla flotante Android, 19 actividades autónomas: silla de perfil, cohete con asiento, monopatín, pompas, baile, telescopio, siesta, regalo, bellota, pesca, paraguas, tambor, pintura, cometa, saludo, bicicleta, globo aerostático, puerta viajera y nube de lluvia.
 
-- Sorpresa: inicia otra actividad a petición.
-- Control: activa joystick inferior izquierdo y Saltar inferior derecho.
-- Soltar: vuelve al paseo automático.
-- Modo tranquilo en la app: paseo sin escenas espontáneas; Sorpresa continúa disponible.
-- El salto manual no rebota. Los viajes en cohete y skate terminan suavemente.
-- Detener mascota desde la app o notificación.
+- El personaje gira según la trayectoria real al caminar y desplazarse en vehículos.
+- Salto único con flexión, brazos y sombra de contacto.
+- Hablar: órdenes por texto, reconocimiento local de intenciones en español, memoria de actividades favoritas, estado de ánimo y respuestas preparadas. No es un modelo generativo.
+- Sorpresa: nueva escena de una ronda sin repeticiones espontáneas.
+- Control / Soltar: joystick, salto y modo autónomo.
+- Preferencias: tamaño, modo tranquilo, bocadillos y voz local instalada (opcional).
+- Puerta: se acerca, entra, desaparece y sale en una localización distinta.
+- No lee mensajes ni capturas, no usa red. Voz solo si existe TTS local en español.
 
-No lee mensajes, iconos ni capturas. No requiere red. El motor de animación se detiene mientras la pantalla está apagada. Pruebas sobre dispositivo físico pendientes.
-
-Compilación: Gradle 8.9, Java 17 y Android SDK 35 con gradle assembleDebug.
+Compilación: Gradle 8.9, Java 17 y Android SDK 35. Prueba física pendiente.

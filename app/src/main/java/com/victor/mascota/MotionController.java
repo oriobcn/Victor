@@ -9,14 +9,18 @@ import java.util.Random;
 final class MotionController {
     static final float AUTO_SPEED_DP = 35f, MANUAL_SPEED_DP = 90f, JUMP_SECONDS = .70f;
     enum Scene { PAUSE, WALK, CHAIR_IN, SIT_DOWN, SITTING, STAND_UP, CHAIR_OUT,
-                 ROCKET_IN, BOARD, FLY, LAND, DISEMBARK, ROCKET_OUT, MINI_IN, MINI_ACTIVE, MINI_OUT }
-    enum Activity { NONE, CHAIR, ROCKET, SKATE, BUBBLES, DANCE, TELESCOPE, NAP, PRESENT }
+                 ROCKET_IN, BOARD, FLY, LAND, DISEMBARK, ROCKET_OUT, MINI_IN, MINI_ACTIVE, MINI_OUT, DOOR_IN, DOOR_APPROACH, DOOR_ENTER, DOOR_TRANSFER, DOOR_REAPPEAR, DOOR_EXIT, DOOR_OUT }
+    enum Activity { NONE, CHAIR, ROCKET, SKATE, BUBBLES, DANCE, TELESCOPE, NAP, PRESENT, ACORN, FISH, UMBRELLA, DRUM, PAINT, KITE, WAVE, BIKE, BALLOON, DOOR, RAIN }
     final Random random;
-    float x=.5f, y=.55f, heading, phase, gait, lift;
+    float x=.5f, y=.55f, heading, phase, gait, lift, landing;
     float chair, seated, rocket, riding, flame, mini, miniProgress;
+    float doorX,doorY,doorAlpha,doorOpen,petVisible=1;
+    private float doorStartX,doorStartY,doorExitX,doorExitY;
     Activity activity=Activity.NONE;
     private Activity lastActivity=Activity.NONE;
-    private final ArrayList<Activity> bag=new ArrayList<>(Arrays.asList(Activity.CHAIR,Activity.ROCKET,Activity.SKATE,Activity.BUBBLES,Activity.DANCE,Activity.TELESCOPE,Activity.NAP,Activity.PRESENT));
+    private final ArrayList<Activity> bag=new ArrayList<>(Arrays.asList(Activity.CHAIR,Activity.ROCKET,Activity.SKATE,Activity.BUBBLES,Activity.DANCE,Activity.TELESCOPE,Activity.NAP,Activity.PRESENT,Activity.ACORN,Activity.FISH,Activity.UMBRELLA,Activity.DRUM,Activity.PAINT,Activity.KITE,Activity.WAVE,Activity.BIKE,Activity.BALLOON,Activity.DOOR,Activity.RAIN));
+    private PetBrain.Mood mood=PetBrain.Mood.CURIOSA;
+    private Activity favorite=Activity.NONE;
     private int bagIndex;
     boolean quiet;
     int rocketDirection=1;
@@ -27,16 +31,18 @@ final class MotionController {
     private boolean jumping, activityDue;
     MotionController(Random random){this.random=random;}
 
+    void setPersonality(PetBrain.Mood mood,Activity favorite){this.mood=mood;this.favorite=favorite;}
     void setManual(boolean enabled){
         manual=enabled; inputX=inputY=0;
-        jumping=false; jumpTime=lift=0;
+        jumping=false; jumpTime=lift=landing=0;
         clearActivity();
         activityDue=false;
         enter(Scene.PAUSE,1.5f);
     }
 
     private void clearActivity(){
-        chair=seated=rocket=riding=flame=mini=miniProgress=0;
+        chair=seated=rocket=riding=flame=mini=miniProgress=doorAlpha=doorOpen=0;
+        petVisible=1;
         activity=Activity.NONE;
     }
     void setQuiet(boolean enabled){
@@ -51,28 +57,40 @@ final class MotionController {
     private Activity nextActivity(){
         if(bagIndex>=bag.size()){
             Collections.shuffle(bag,random);
+            Activity first=mood==PetBrain.Mood.CANSADA?Activity.NAP:
+                mood==PetBrain.Mood.TRANQUILA?Activity.TELESCOPE:
+                mood==PetBrain.Mood.JUGUETONA?Activity.SKATE:favorite;
+            if(first!=Activity.NONE&&first!=lastActivity)Collections.swap(bag,0,bag.indexOf(first));
             if(bag.get(0)==lastActivity)Collections.swap(bag,0,1);
             bagIndex=0;
         }
         lastActivity=bag.get(bagIndex++);
         return lastActivity;
     }
-    private void startNextActivity(){
+    private void startNextActivity(){requestActivity(nextActivity());}
+    void requestActivity(Activity requested){
+        if(manual||requested==Activity.NONE)return;
         clearActivity();
-        activity=nextActivity();
+        activity=requested;
         if(activity==Activity.CHAIR)enter(Scene.CHAIR_IN,.65f);
         else if(activity==Activity.ROCKET)prepareRocket();
-        else {
-            if(activity==Activity.SKATE){
+        else if(activity==Activity.DOOR){
+            doorStartX=x;doorStartY=y;
+            doorX=x>.5f?.18f:.82f;
+            doorY=clamp(y+(y>.5f?-.17f:.17f),.12f,.88f);
+            enter(Scene.DOOR_IN,.65f);
+        }else {
+            if(isMiniRide()){
                 rocketDirection=x>.5f?-1:1;
                 flightStartX=x;flightStartY=y;
-                flightEndX=rocketDirection==1?.88f:.12f;
-                flightEndY=clamp(y+(y>.5f?-.09f:.09f),.1f,.9f);
+                flightEndX=activity==Activity.BALLOON?clamp(x+(rocketDirection*.36f),.08f,.92f):rocketDirection==1?.88f:.12f;
+                flightEndY=activity==Activity.BALLOON?(y>.5f?.14f:.72f):clamp(y+(y>.5f?-.09f:.09f),.1f,.9f);
             }
             enter(Scene.MINI_IN,.65f);
         }
     }
 
+    boolean isMiniRide(){return activity==Activity.SKATE||activity==Activity.BIKE||activity==Activity.BALLOON;}
     void setInput(float vx,float vy){
         if(!manual)return;
         float length=(float)Math.hypot(vx,vy);
@@ -80,9 +98,14 @@ final class MotionController {
         inputX=vx;inputY=vy;
     }
 
+    void commandJump(){
+        if(manual){jump();return;}
+        clearActivity();activityDue=false;enter(Scene.PAUSE,1.3f);
+        jumping=true;jumpTime=0;landing=0;
+    }
     boolean jump(){
         if(!manual||jumping)return false;
-        jumping=true;jumpTime=0;return true;
+        jumping=true;jumpTime=0;landing=0;return true;
     }
 
     private float clamp(float value,float low,float high){return Math.max(low,Math.min(high,value));}
@@ -169,13 +192,13 @@ final class MotionController {
                 break;
             case MINI_IN:
                 mini=ease;
-                if(activity==Activity.SKATE)riding=ease;
+                if(isMiniRide())riding=ease;
                 if(activity==Activity.NAP)seated=ease*.9f;
-                if(u>=1){mini=1;miniProgress=0;enter(Scene.MINI_ACTIVE,activity==Activity.NAP?6.5f:5.0f);}
+                if(u>=1){mini=1;miniProgress=0;enter(Scene.MINI_ACTIVE,activity==Activity.NAP?6.5f:activity==Activity.BALLOON?7.0f:5.5f);}
                 break;
             case MINI_ACTIVE:
                 miniProgress=u;
-                if(activity==Activity.SKATE){
+                if(isMiniRide()){
                     x=flightStartX+(flightEndX-flightStartX)*ease;
                     y=clamp(flightStartY+(flightEndY-flightStartY)*ease+
                         (float)Math.sin(u*Math.PI*2)*.025f,0,1);
@@ -184,8 +207,47 @@ final class MotionController {
                 break;
             case MINI_OUT:
                 mini=1-ease;
-                if(activity==Activity.SKATE)riding=1-ease;
+                if(isMiniRide())riding=1-ease;
                 if(activity==Activity.NAP)seated=(1-ease)*.9f;
+                if(u>=1)pauseAfterActivity();
+                break;
+            case DOOR_IN:
+                doorAlpha=ease;
+                if(u>=1){doorAlpha=1;enter(Scene.DOOR_APPROACH,3.8f);}
+                break;
+            case DOOR_APPROACH:
+                x=doorStartX+(doorX-doorStartX)*ease;
+                y=doorStartY+(doorY-doorStartY)*ease;
+                if(u>=1)enter(Scene.DOOR_ENTER,1.05f);
+                break;
+            case DOOR_ENTER:
+                doorOpen=Math.min(1,u*2.2f);
+                petVisible=1-smooth(Math.max(0,(u-.32f)/.68f));
+                if(u>=1){petVisible=0;enter(Scene.DOOR_TRANSFER,.65f);}
+                break;
+            case DOOR_TRANSFER:
+                doorAlpha=1-ease;
+                if(u>=1){
+                    doorAlpha=0;doorOpen=0;doorX=doorX>.5f?.17f:.83f;
+                    doorY=doorY>.5f?.20f:.78f;
+                    x=doorX;y=doorY;
+                    doorExitX=clamp(doorX+(doorX>.5f?-.16f:.16f),0,1);
+                    doorExitY=clamp(doorY+.035f,0,1);
+                    enter(Scene.DOOR_REAPPEAR,.7f);
+                }
+                break;
+            case DOOR_REAPPEAR:
+                doorAlpha=ease;
+                if(u>=1){doorAlpha=1;enter(Scene.DOOR_EXIT,1.4f);}
+                break;
+            case DOOR_EXIT:
+                doorOpen=Math.min(1,u*3);
+                float exit=smooth(Math.max(0,(u-.16f)/.84f));
+                petVisible=exit;x=doorX+(doorExitX-doorX)*exit;y=doorY+(doorExitY-doorY)*exit;
+                if(u>=1){petVisible=1;enter(Scene.DOOR_OUT,.8f);}
+                break;
+            case DOOR_OUT:
+                doorOpen=1-ease;doorAlpha=1-ease;
                 if(u>=1)pauseAfterActivity();
                 break;
         }
@@ -194,9 +256,12 @@ final class MotionController {
     void tick(float elapsed,float width,float height,float density){
         float dt=clamp(elapsed,0,.05f);
         width=Math.max(1,width);height=Math.max(1,height);
+        float oldX=x,oldY=y;
         if(!manual)autoScene(dt,width,height);
-        float vx=manual?inputX:scene==Scene.WALK?autoX:0;
-        float vy=manual?inputY:scene==Scene.WALK?autoY:0;
+        float rideX=(x-oldX)*width,rideY=(y-oldY)*height;
+        float easeWalk=scene==Scene.WALK?Math.max(.09f,smooth(Math.min(sceneTime/.32f,(sceneLength-sceneTime)/.40f))):1;
+        float vx=manual?inputX:scene==Scene.WALK?autoX*easeWalk:0;
+        float vy=manual?inputY:scene==Scene.WALK?autoY*easeWalk:0;
         float speed=(manual?MANUAL_SPEED_DP:AUTO_SPEED_DP)*density;
         float nextX=clamp(x+vx*speed*dt/width,0,1),nextY=clamp(y+vy*speed*dt/height,0,1);
         float actualX=(nextX-x)*width,actualY=(nextY-y)*height;
@@ -205,11 +270,17 @@ final class MotionController {
         if(!manual&&scene==Scene.WALK&&(sceneTime>=sceneLength||!moving||
                 (vx<0&&x<=0)||(vx>0&&x>=1)||(vy<0&&y<=0)||(vy>0&&y>=1)))pauseAfterWalk();
         float target=moving?(float)Math.atan2(actualX,actualY):0;
+        boolean travelling=(activity==Activity.ROCKET&&(scene==Scene.BOARD||scene==Scene.FLY))||
+            (isMiniRide()&&(scene==Scene.MINI_IN||scene==Scene.MINI_ACTIVE));
+        boolean doorWalking=scene==Scene.DOOR_APPROACH||scene==Scene.DOOR_EXIT;
+        if(travelling)target=Math.hypot(rideX,rideY)>.012?(float)Math.atan2(rideX,rideY):rocketDirection*(float)Math.PI/2f;
+        if(doorWalking&&Math.hypot(rideX,rideY)>.012)target=(float)Math.atan2(rideX,rideY);
+        if(activity==Activity.CHAIR&&chair>.02f)target=(float)Math.PI/2f;
         if(activity==Activity.DANCE&&mini>0)target=(float)Math.sin(miniProgress*Math.PI*6)*.45f*mini;
         if(activity==Activity.TELESCOPE&&mini>0)target=.38f*mini;
         if(activity==Activity.BUBBLES&&mini>0)target=.18f*mini;
         heading=angleTowards(heading,target,dt*5.2f);
-        float targetGait=moving?clamp((float)Math.hypot(vx,vy),0,1):0;
+        float targetGait=doorWalking?.85f:moving?clamp((float)Math.hypot(vx,vy),0,1):0;
         gait+=(targetGait-gait)*Math.min(1,dt*11);
         phase=(phase+dt*(manual?9f:6.8f)*gait)%6.2831855f;
         if(gait<.01f)gait=0;
@@ -217,7 +288,7 @@ final class MotionController {
             jumpTime=Math.min(JUMP_SECONDS,jumpTime+dt);
             float progress=jumpTime/JUMP_SECONDS;
             lift=.70f*4f*progress*(1f-progress);
-            if(progress>=1){lift=0;jumping=false;}
-        }else lift=0;
+            if(progress>=1){lift=0;jumping=false;landing=1;}
+        }else {lift=0;landing=Math.max(0,landing-dt/.19f);}
     }
 }
