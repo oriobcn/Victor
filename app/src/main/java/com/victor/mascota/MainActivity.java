@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(dp(20),dp(26),dp(20),dp(26));l.setBackgroundColor(0xff182230);
         l.addView(text("Mascota Viva",28,0xffffdca5));
-        TextView desc=text("Una pequeña ardilla curiosa con 21 aventuras, recuerdos de tus órdenes y estados de ánimo. Puedes hablarle o dejarla explorar.",16,0xffe6edf7);
+        TextView desc=text("Tu ardilla recorre el suelo de la pantalla y vive 21 aventuras. Puedes hablarle, controlarla y hacer que salte.",16,0xffe6edf7);
         desc.setPadding(0,dp(9),0,dp(14));l.addView(desc);
         stats=text("",13,0xffabdcd6);stats.setPadding(0,0,0,dp(12));l.addView(stats);
         EditText command=new EditText(this);command.setSingleLine(true);command.setTextColor(Color.WHITE);
@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
         Button send=new Button(this);send.setText("Enviar orden");l.addView(send);
         send.setOnClickListener(v->{String message=command.getText().toString().trim();if(!message.isEmpty())startMascot(message);});
         l.addView(text("Preferencias",17,0xffffdca5));
-        addSwitch(l,"Modo tranquilo · solo paseo","quiet",false);
+        addSwitch(l,"Modo tranquilo · paseo por el suelo","quiet",false);
         addSwitch(l,"Bocadillos de conversación","bubblespeech",true);
         addSwitch(l,"Leer respuestas con voz local (si disponible)","voice",false);
         l.addView(text("Tamaño de la ardilla",14,0xffe6edf7));
@@ -63,6 +63,8 @@ public class MainActivity extends Activity {
         Button p=new Button(this);p.setText("Permitir superposición");l.addView(p);
         p.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))));
         Button start=new Button(this);start.setText("Iniciar mascota");l.addView(start);start.setOnClickListener(v->startMascot(null));
+        Button stage=new Button(this);stage.setText("Jugar en el escenario");l.addView(stage);
+        stage.setOnClickListener(v->{stopService(new Intent(this,PetService.class));startActivity(new Intent(this,PlaygroundActivity.class));});
         Button end=new Button(this);end.setText("Detener mascota");l.addView(end);end.setOnClickListener(v->stopService(new Intent(this,PetService.class)));
         TextView privacy=text("Cerebro local, sin conexión. No lee mensajes ni toca tus iconos. La voz solo funciona con una voz instalada que no requiera red.",13,0xffadbed1);
         privacy.setPadding(0,dp(14),0,0);l.addView(privacy);scroll.addView(l);setContentView(scroll);

@@ -7,12 +7,15 @@ import java.util.Random;
 
 /** Autonomous walking, chair and rocket scenes, plus independent manual controls. */
 final class MotionController {
-    static final float AUTO_SPEED_DP = 35f, MANUAL_SPEED_DP = 90f, JUMP_SECONDS = .70f;
+    static final float AUTO_SPEED_DP=35f,MANUAL_SPEED_DP=90f,JUMP_SECONDS=.70f;
+    static final float JUMP_HEIGHT=.70f,JUMP_GRAVITY=8*JUMP_HEIGHT/(JUMP_SECONDS*JUMP_SECONDS),
+        JUMP_LAUNCH=4*JUMP_HEIGHT/JUMP_SECONDS, FLOOR_GRAVITY_DP=620f;
+    private static final float WALK_ACCEL_DP=240f,WALK_BRAKE_DP=620f,AIR_ACCEL_DP=170f;
     enum Scene { PAUSE, WALK, CHAIR_IN, SIT_DOWN, SITTING, STAND_UP, CHAIR_OUT,
                  ROCKET_IN, BOARD, FLY, LAND, DISEMBARK, ROCKET_OUT, MINI_IN, MINI_ACTIVE, MINI_OUT, DOOR_IN, DOOR_APPROACH, DOOR_ENTER, DOOR_TRANSFER, DOOR_REAPPEAR, DOOR_EXIT, DOOR_OUT, CLIMB_APPROACH, CLIMB_PREP, CLIMB_ASCEND, PARACHUTE_DROP, PARACHUTE_LAND }
     enum Activity { NONE, CHAIR, ROCKET, SKATE, BUBBLES, DANCE, TELESCOPE, NAP, PRESENT, ACORN, FISH, UMBRELLA, DRUM, PAINT, KITE, WAVE, BIKE, BALLOON, DOOR, RAIN, SCOOTER, PARACHUTE }
     final Random random;
-    float x=0f, y=.55f, heading, phase, gait, lift, landing, animationClock, ridePhase, turnLean;
+    float x=0f, y=1f, heading, phase, gait, lift, landing, animationClock, ridePhase, turnLean;
     private float travelYaw;
     float chair, seated, rocket, riding, flame, mini, miniProgress, parachute, climbPose, fallVelocity;
     private float climbSide,climbStartX,climbStartY;
@@ -28,18 +31,20 @@ final class MotionController {
     int rocketDirection=1;
     boolean manual;
     Scene scene=Scene.PAUSE;
-    private float inputX,inputY,autoX,autoY,jumpTime,sceneTime,sceneLength=1.7f;
+    private float inputX,autoX,jumpVelocity,dropVelocity,sceneTime,sceneLength=1.7f;
+    float horizontalVelocity;
+    private int walkDirection=1;
+    private Activity pendingActivity=Activity.NONE;
     private float flightStartX,flightStartY,flightEndX,flightEndY;
-    private boolean jumping, activityDue, returningToEdge;
+    private boolean jumping, activityDue;
     private float lastWidth=600,lastHeight=1000,lastDensity=2;
-    private int doorSide;
     private static final float EDGE_EPS=.00001f;
     MotionController(Random random){this.random=random;}
 
     void setPersonality(PetBrain.Mood mood,Activity favorite){this.mood=mood;this.favorite=favorite;}
     void setManual(boolean enabled){
-        manual=enabled; inputX=inputY=0;
-        jumping=false; jumpTime=lift=landing=0;
+        manual=enabled; inputX=0;horizontalVelocity=0;
+        pendingActivity=Activity.NONE;
         clearActivity();
         activityDue=false;
         enter(Scene.PAUSE,1.5f);
@@ -53,7 +58,7 @@ final class MotionController {
     void setQuiet(boolean enabled){
         if(quiet==enabled)return;
         quiet=enabled;
-        if(!manual&&enabled){clearActivity();activityDue=false;enter(Scene.PAUSE,1.5f);}
+        if(!manual&&enabled){pendingActivity=Activity.NONE;clearActivity();horizontalVelocity=0;activityDue=false;enter(Scene.PAUSE,1.5f);}
     }
     void surprise(){
         if(manual)return;
@@ -75,22 +80,21 @@ final class MotionController {
     private void startNextActivity(){requestActivity(nextActivity());}
     void requestActivity(Activity requested){
         if(manual||requested==Activity.NONE)return;
-        clearActivity();
+        if(!onFloor()||jumping){
+            // Interrupt an airborne adventure safely: gravity lands the pet
+            // before a new chair, vehicle or door can be spawned.
+            clearActivity();pendingActivity=requested;activityDue=false;
+            horizontalVelocity=0;enter(Scene.PAUSE,1.3f);return;
+        }
+        pendingActivity=Activity.NONE;
+        horizontalVelocity=0;clearActivity();y=1;
         activity=requested;
         if(activity==Activity.CHAIR)enter(Scene.CHAIR_IN,.65f);
         else if(activity==Activity.ROCKET)prepareRocket();
         else if(activity==Activity.PARACHUTE)prepareClimb();
         else if(activity==Activity.DOOR){
-            doorStartX=x;doorStartY=y;
-            doorSide=nearestSide(lastWidth,lastHeight);
-            boolean atEdge=onEdge();
-            if(doorSide==0||doorSide==2){
-                doorY=doorSide==0?0:1;
-                doorX=atEdge?clamp(x+(x<.5f?.32f:-.32f),.08f,.92f):x;
-            }else{
-                doorX=doorSide==1?1:0;
-                doorY=atEdge?clamp(y+(y<.5f?.32f:-.32f),.08f,.92f):y;
-            }
+            doorStartX=x;doorStartY=1;
+            doorY=1;doorX=clamp(x+(x<.5f?.32f:-.32f),.08f,.92f);
             enter(Scene.DOOR_IN,.65f);
         }else {
             if(isMiniRide()){
@@ -104,19 +108,21 @@ final class MotionController {
     boolean isMiniRide(){return activity==Activity.SKATE||activity==Activity.BIKE||activity==Activity.BALLOON||activity==Activity.SCOOTER;}
     void setInput(float vx,float vy){
         if(!manual)return;
-        float length=(float)Math.hypot(vx,vy);
-        if(length>1){vx/=length;vy/=length;}
-        inputX=vx;inputY=vy;
+        // A platformer joystick: vertical stick travel never lifts the pet.
+        inputX=clamp(vx,-1,1);
     }
-
+    boolean onFloor(){return y>=1-EDGE_EPS;}
+    boolean grounded(){return onFloor()&&!jumping&&lift<=EDGE_EPS;}
     void commandJump(){
         if(manual){jump();return;}
-        clearActivity();activityDue=false;enter(Scene.PAUSE,1.3f);
-        jumping=true;jumpTime=0;landing=0;
+        if(!grounded())return;
+        pendingActivity=Activity.NONE;clearActivity();horizontalVelocity=0;activityDue=false;
+        enter(Scene.PAUSE,1.3f);startJump();
     }
+    private void startJump(){jumping=true;jumpVelocity=JUMP_LAUNCH;lift=0;landing=0;}
     boolean jump(){
-        if(!manual||jumping)return false;
-        jumping=true;jumpTime=0;landing=0;return true;
+        if(!manual||!grounded())return false;
+        startJump();return true;
     }
 
     private float clamp(float value,float low,float high){return Math.max(low,Math.min(high,value));}
@@ -127,53 +133,29 @@ final class MotionController {
     }
     private void enter(Scene next,float length){scene=next;sceneTime=0;sceneLength=length;}
     boolean onEdge(){return x<=EDGE_EPS||x>=1-EDGE_EPS||y<=EDGE_EPS||y>=1-EDGE_EPS;}
-    private int nearestSide(float width,float height){
-        float[] d={y*height,(1-x)*width,(1-y)*height,x*width};
-        int best=0;for(int i=1;i<4;i++)if(d[i]<d[best])best=i;return best;
-    }
-    // Clockwise: top rightward, right downward, bottom leftward, left upward.
-    private int clockwiseSide(){
-        if(y<=EDGE_EPS&&x<1-EDGE_EPS)return 0;
-        if(x>=1-EDGE_EPS&&y<1-EDGE_EPS)return 1;
-        if(y>=1-EDGE_EPS&&x>EDGE_EPS)return 2;
-        return 3;
-    }
     private void pauseAfterWalk(){
-        activityDue=!quiet&&!returningToEdge;
-        returningToEdge=false;
+        horizontalVelocity=0;activityDue=!quiet;
         enter(Scene.PAUSE,1.4f+random.nextFloat()*1.1f);
     }
-    private void pauseAfterActivity(){activityDue=false;clearActivity();enter(Scene.PAUSE,quiet?3.5f:.8f);}
+    private void pauseAfterActivity(){
+        activityDue=false;horizontalVelocity=0;clearActivity();
+        enter(Scene.PAUSE,quiet?3.5f:.8f);
+    }
     private void beginWalk(float width,float height){
-        returningToEdge=!onEdge();
-        int side=returningToEdge?nearestSide(width,height):clockwiseSide();
-        autoX=autoY=0;
-        if(returningToEdge){
-            switch(side){case 0:autoY=-1;break;case 1:autoX=1;break;case 2:autoY=1;break;default:autoX=-1;}
-        }else{
-            switch(side){case 0:y=0;autoX=1;break;case 1:x=1;autoY=1;break;case 2:y=1;autoX=-1;break;default:x=0;autoY=-1;}
-        }
-        float length=3.8f+2.7f*random.nextFloat();
-        if(returningToEdge)length=Math.max(length,(autoX!=0?width:height)/(AUTO_SPEED_DP*lastDensity)+1);
-        enter(Scene.WALK,length);
+        if(x<=EDGE_EPS)walkDirection=1;
+        else if(x>=1-EDGE_EPS)walkDirection=-1;
+        autoX=walkDirection;
+        enter(Scene.WALK,3.8f+2.7f*random.nextFloat());
     }
     private void prepareGroundRoute(){
-        flightStartX=x;flightStartY=y;
-        flightEndX=x;flightEndY=y;
-        int side=onEdge()?clockwiseSide():nearestSide(lastWidth,lastHeight);
-        if(onEdge()){
-            switch(side){case 0:flightEndX=1;flightEndY=0;break;case 1:flightEndX=1;flightEndY=1;break;case 2:flightEndX=0;flightEndY=1;break;default:flightEndX=0;flightEndY=0;}
-        }else{
-            switch(side){case 0:flightEndY=0;break;case 1:flightEndX=1;break;case 2:flightEndY=1;break;default:flightEndX=0;}
-        }
+        flightStartX=x;flightStartY=1;
+        flightEndX=x<.5f?1:0;flightEndY=1;
         rocketDirection=flightEndX>=x?1:-1;
     }
     private void prepareAirRoute(){
-        flightStartX=x;flightStartY=y;
-        flightEndX=x;flightEndY=y;
-        // Airborne adventures may cross the centre, but always land on a side.
-        int side=nearestSide(lastWidth,lastHeight);
-        switch(side){case 0:flightEndY=1;break;case 1:flightEndX=0;break;case 2:flightEndY=0;break;default:flightEndX=1;}
+        // All aircraft take off from and return to the same horizontal floor.
+        flightStartX=x;flightStartY=1;
+        flightEndX=x<.5f?.90f:.10f;flightEndY=1;
         rocketDirection=flightEndX>=x?1:-1;
     }
     private void prepareRocket(){
@@ -234,7 +216,7 @@ final class MotionController {
                 break;
             case FLY:
                 x=flightStartX+(flightEndX-flightStartX)*ease;
-                float arc=Math.min(.18f,Math.min(flightStartY,flightEndY)*.65f);
+                float arc=.57f;
                 y=clamp(flightStartY+(flightEndY-flightStartY)*ease-(float)Math.sin(Math.PI*u)*arc,0,1);
                 flame=Math.min(1,u*7)*Math.min(1,(1-u)*7);
                 if(u>=1){x=flightEndX;y=flightEndY;flame=0;enter(Scene.LAND,.65f);}
@@ -260,8 +242,8 @@ final class MotionController {
                 miniProgress=u;
                 if(isMiniRide()){
                     x=flightStartX+(flightEndX-flightStartX)*ease;
-                    y=flightStartY+(flightEndY-flightStartY)*ease;
-                    if(u>=1){x=flightEndX;y=flightEndY;}
+                    y=activity==Activity.BALLOON?1-.48f*(float)Math.sin(Math.PI*ease):1;
+                    if(u>=1){x=flightEndX;y=1;}
                 }
                 if(u>=1)enter(Scene.MINI_OUT,.7f);
                 break;
@@ -289,13 +271,8 @@ final class MotionController {
                 doorAlpha=1-ease;
                 if(u>=1){
                     doorAlpha=0;doorOpen=0;
-                    if(doorSide==0||doorSide==2){
-                        doorY=doorSide==0?1:0;doorX=doorX>.5f?.22f:.78f;
-                        doorExitX=clamp(doorX+(doorX>.5f?-.16f:.16f),0,1);doorExitY=doorY;
-                    }else{
-                        doorX=doorSide==1?0:1;doorY=doorY>.5f?.22f:.78f;
-                        doorExitX=doorX;doorExitY=clamp(doorY+(doorY>.5f?-.16f:.16f),0,1);
-                    }
+                    doorY=1;doorX=doorX>.5f?.22f:.78f;
+                    doorExitX=clamp(doorX+(doorX>.5f?-.16f:.16f),0,1);doorExitY=1;
                     x=doorX;y=doorY;
                     enter(Scene.DOOR_REAPPEAR,.7f);
                 }
@@ -376,40 +353,57 @@ final class MotionController {
         width=Math.max(1,width);height=Math.max(1,height);
         lastWidth=width;lastHeight=height;lastDensity=Math.max(.1f,density);
         float oldX=x,oldY=y;
-        if(!manual)autoScene(dt,width,height);
-        float rideX=(x-oldX)*width,rideY=(y-oldY)*height;
-        float easeWalk=scene==Scene.WALK?Math.max(.09f,smooth(Math.min(sceneTime/.32f,(sceneLength-sceneTime)/.40f))):1;
-        float vx=manual?inputX:scene==Scene.WALK?autoX*easeWalk:0;
-        float vy=manual?inputY:scene==Scene.WALK?autoY*easeWalk:0;
-        float speed=(manual?MANUAL_SPEED_DP:AUTO_SPEED_DP)*density;
-        boolean wantsMove=Math.hypot(vx,vy)>.001;
-        float wantedYaw=wantsMove?(float)Math.atan2(vx,vy):0;
-        // Face the new direction before taking a step, especially when
-        // the joystick reverses; never translate backward while turning.
-        float predicted=wantsMove?angleTowards(heading,wantedYaw,dt*10.5f):heading;
-        float alignment=wantsMove?(float)Math.cos(wantedYaw-predicted):0;
-        float advance=wantsMove?smooth((alignment-.22f)/.78f):0;
-        if(!manual&&scene==Scene.WALK&&autoY<0&&(x<=EDGE_EPS||x>=1-EDGE_EPS)&&!returningToEdge)advance=1;
-        float nextX=clamp(x+vx*speed*advance*dt/width,0,1),nextY=clamp(y+vy*speed*advance*dt/height,0,1);
-        float actualX=(nextX-x)*width,actualY=(nextY-y)*height;
-        x=nextX;y=nextY;
-        boolean moving=Math.hypot(actualX,actualY)>.02;
-        if(!manual&&scene==Scene.WALK&&(sceneTime>=sceneLength||
-                (vx<0&&x<=0)||(vx>0&&x>=1)||(vy<0&&y<=0)||(vy>0&&y>=1))){
-            // An uphill wall climb ends with a parachute adventure, except in quiet mode.
-            if(!quiet&&!returningToEdge&&vy<0&&y<=EDGE_EPS&&(x<=EDGE_EPS||x>=1-EDGE_EPS)){
-                clearActivity();activity=Activity.PARACHUTE;climbSide=x<=EDGE_EPS?0:1;startFall();
-            }else pauseAfterWalk();
+        boolean dropping=activity==Activity.NONE&&!onFloor();
+        if(dropping){
+            dropVelocity+=FLOOR_GRAVITY_DP*dt;
+            y=Math.min(1,y+dropVelocity*dt*density/height);
+            if(onFloor()){y=1;dropVelocity=0;landing=1;}
+        }else dropVelocity=0;
+        if(!manual&&!dropping&&!jumping){
+            if(pendingActivity!=Activity.NONE){Activity requested=pendingActivity;pendingActivity=Activity.NONE;requestActivity(requested);}
+            else autoScene(dt,width,height);
         }
-        float target=wantsMove?wantedYaw:0;
+        float rideX=(x-oldX)*width,rideY=(y-oldY)*height;
+        boolean locomotion=manual||scene==Scene.WALK;
+        float easeWalk=scene==Scene.WALK?Math.max(.09f,smooth(Math.min(sceneTime/.32f,(sceneLength-sceneTime)/.40f))):1;
+        float input=manual?inputX:scene==Scene.WALK&&onFloor()?autoX*easeWalk:0;
+        boolean wantsMove=Math.abs(input)>.001f;
+        float speed=manual?MANUAL_SPEED_DP:AUTO_SPEED_DP;
+        // Brake first on reversal, then rotate and accelerate in the new
+        // direction. A floor/wall contact kills the blocked velocity.
+        boolean braking=wantsMove&&horizontalVelocity*input<-.01f;
+        float turnIntent=braking?Math.signum(horizontalVelocity):wantsMove?Math.signum(input):
+            Math.abs(horizontalVelocity)>1?Math.signum(horizontalVelocity):0;
+        float target=turnIntent*(float)Math.PI/2;
+        float predicted=angleTowards(heading,target,dt*10.5f);
+        float alignment=turnIntent!=0?(float)Math.cos(target-predicted):0;
+        float advance=wantsMove&&!braking?smooth((alignment-.22f)/.78f):0;
+        float oldVelocity=horizontalVelocity;
+        if(locomotion){
+            float goal=input*speed*advance;
+            float accel=grounded()?(Math.abs(goal)<Math.abs(horizontalVelocity)||braking?WALK_BRAKE_DP:WALK_ACCEL_DP):AIR_ACCEL_DP;
+            if(!wantsMove&&grounded())accel=WALK_BRAKE_DP;
+            horizontalVelocity+=clamp(goal-horizontalVelocity,-accel*dt,accel*dt);
+            if(braking&&Math.signum(horizontalVelocity)!=Math.signum(oldVelocity))horizontalVelocity=0;
+            float nx=x+(oldVelocity+horizontalVelocity)*.5f*dt*density/width;
+            x=clamp(nx,0,1);
+            if(nx<=0||nx>=1){horizontalVelocity=0;}
+        }else horizontalVelocity=0;
+        float actualX=(x-oldX)*width;
+        boolean moving=locomotion&&Math.abs(actualX)>.02f;
+        if(!manual&&scene==Scene.WALK&&(sceneTime>=sceneLength||
+                (autoX<0&&x<=0)||(autoX>0&&x>=1))){
+            if(x<=EDGE_EPS)walkDirection=1;
+            else if(x>=1-EDGE_EPS)walkDirection=-1;
+            pauseAfterWalk();
+        }
         // The entire vehicle and rider share this single, continuous yaw. It is
         // predicted through boarding, follows real velocity in motion, and holds
         // its last value through landing/dismounting instead of snapping.
         boolean travelling=(activity==Activity.ROCKET&&rocket>0)||
             (isMiniRide()&&mini>0);
         boolean doorWalking=scene==Scene.DOOR_APPROACH||scene==Scene.DOOR_EXIT||scene==Scene.CLIMB_APPROACH||scene==Scene.CLIMB_PREP||scene==Scene.CLIMB_ASCEND;
-        boolean upWall=!manual&&scene==Scene.WALK&&autoY<0&&onEdge()&&(x<=EDGE_EPS||x>=1-EDGE_EPS)&&!returningToEdge;
-        if(activity!=Activity.PARACHUTE)climbPose+=( (upWall?1:0)-climbPose)*Math.min(1,dt*8);
+        if(activity!=Activity.PARACHUTE)climbPose+=(0-climbPose)*Math.min(1,dt*8);
         if(travelling){
             if(scene==Scene.ROCKET_IN||scene==Scene.BOARD||scene==Scene.MINI_IN)
                 travelYaw=(float)Math.atan2((flightEndX-flightStartX)*width,(flightEndY-flightStartY)*height);
@@ -421,7 +415,7 @@ final class MotionController {
             target=travelYaw;
         }
         if(doorWalking&&Math.hypot(rideX,rideY)>.012)target=(float)Math.atan2(rideX,rideY);
-        if(upWall||scene==Scene.CLIMB_ASCEND||scene==Scene.CLIMB_PREP)
+        if(scene==Scene.CLIMB_ASCEND||scene==Scene.CLIMB_PREP)
             target=(x<.5f?-1:1)*(float)Math.PI/2;
         if(scene==Scene.PARACHUTE_DROP||scene==Scene.PARACHUTE_LAND)target=0;
         if(activity==Activity.CHAIR&&chair>.02f)target=(float)Math.PI/2f;
@@ -429,12 +423,12 @@ final class MotionController {
         if(activity==Activity.TELESCOPE&&mini>0)target=.38f*mini;
         if(activity==Activity.BUBBLES&&mini>0)target=.18f*mini;
         float previous=heading;
-        heading=angleTowards(heading,target,dt*(travelling?4.8f:wantsMove?10.5f:6.4f));
+        heading=angleTowards(heading,target,dt*(travelling?4.8f:turnIntent!=0?10.5f:6.4f));
         float delta=(float)Math.atan2(Math.sin(heading-previous),Math.cos(heading-previous));
         float desiredLean=dt>0?clamp(delta/dt*.024f,-.11f,.11f):0;
         turnLean+=(desiredLean-turnLean)*Math.min(1,dt*8f);
-        float travelled=doorWalking?(float)Math.hypot(rideX,rideY):(float)Math.hypot(actualX,actualY);
-        float targetGait=doorWalking?(travelled>.015f?.85f:0):moving?clamp((float)Math.hypot(vx,vy)*advance,0,1):0;
+        float travelled=doorWalking?(float)Math.hypot(rideX,rideY):Math.abs(actualX);
+        float targetGait=doorWalking?(travelled>.015f?.85f:0):moving&&grounded()?clamp(Math.abs(horizontalVelocity)/speed,0,1):0;
         gait+=(targetGait-gait)*Math.min(1,dt*11);
         // Advance the animation by distance instead of by wall clock. One
         // stance moves -2*STEP_SPAN, so match cadence to the drawn size.
@@ -445,10 +439,10 @@ final class MotionController {
         }
         if(gait<.01f)gait=0;
         if(jumping){
-            jumpTime=Math.min(JUMP_SECONDS,jumpTime+dt);
-            float progress=jumpTime/JUMP_SECONDS;
-            lift=.70f*4f*progress*(1f-progress);
-            if(progress>=1){lift=0;jumping=false;landing=1;}
+            lift+=jumpVelocity*dt-.5f*JUMP_GRAVITY*dt*dt;
+            jumpVelocity-=JUMP_GRAVITY*dt;
+            if(lift<=0&&jumpVelocity<0){lift=0;jumpVelocity=0;jumping=false;landing=1;}
+            else lift=clamp(lift,0,JUMP_HEIGHT+.001f);
         }else {lift=0;landing=Math.max(0,landing-dt/.19f);}
     }
 }

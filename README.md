@@ -1,15 +1,16 @@
-# Mascota Viva 1.0
+# Mascota Viva 1.1
 
 Ardilla flotante Android, 21 actividades autónomas: silla de perfil, cohete con asiento, monopatín, patinete, pompas, baile, telescopio, siesta, regalo, bellota, pesca, paraguas, tambor, pintura, cometa, saludo, bicicleta, globo aerostático, puerta viajera y nube de lluvia y trepada con paracaídas.
 
-- Tamaños ampliados, paseo perimetral en horizontal y vertical.
-- Trepa por los lados, caída con gravedad y frenado de paracaídas, colisión con el suelo y aterrizaje sin rebote.
+- Escenario independiente: suelo en cuatro direcciones, pared escalable, salto, paracaídas dirigible, colisiones y gravedad. Se abre desde Jugar en el escenario.
+- Paseo exclusivamente horizontal en el límite inferior del área útil; aceleración, frenado, colisiones y gravedad. Joystick horizontal y salto físico.
+- Trepa como actividad especial; caída con gravedad, balanceo, brazos y piernas animados, frenado de paracaídas y aterrizaje sin rebote.
 - Vehículos y personaje se componen por profundidad y orientación compartida.
 
 - Mascota siempre opaca y fondo transparente. Silueta unificada, sombreado del pelaje continuo, orejas y cara rediseñadas y cola suave. Tocar la ardilla mientras está libre hace que salude.
 - Marcha con apoyo hacia atrás y balanceo hacia delante, rodilla articulada y cadencia por distancia.
 - El personaje gira según la trayectoria real al caminar y desplazarse en vehículos.
-- Salto único con flexión, brazos y sombra de contacto.
+- Salto con velocidad vertical integrada, gravedad constante, tracción y frenado horizontales, flexión de aterrizaje y sombra de contacto.
 - Hablar: órdenes por texto, reconocimiento local de intenciones en español, memoria de actividades favoritas, estado de ánimo y respuestas preparadas. No es un modelo generativo.
 - Sorpresa: nueva escena de una ronda sin repeticiones espontáneas.
 - Control / Soltar: joystick, salto y modo autónomo.

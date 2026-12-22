@@ -38,6 +38,8 @@ public final class MotionControllerTest {
             if(m.gait==0&&Math.abs(Math.sin(m.heading))<.01&&Math.cos(m.heading)>.99) pause=true;
             if(m.scene==MotionController.Scene.SITTING&&m.seated==1&&m.chair==1)sat=true;
             if(m.activity!=MotionController.Activity.NONE)seen.add(m.activity);
+            if(m.activity==MotionController.Activity.NONE||m.activity==MotionController.Activity.BIKE||m.activity==MotionController.Activity.SKATE||m.activity==MotionController.Activity.SCOOTER||m.activity==MotionController.Activity.DOOR)
+                check(m.y==1,"walking, terrestrial riding and doors remain on floor");
             if(m.scene==MotionController.Scene.FLY){
                 check(sat,"chair must precede rocket");
                 check(m.rocket==1 && m.riding==1,"rocket is mounted");
@@ -52,20 +54,20 @@ public final class MotionControllerTest {
         sx=m.x; sy=m.y;
         tick(m,60);
         check(m.x==sx && m.y==sy,"manual idle drift");
-        m.x=.5f; m.y=.55f; sx=m.x;
+        m.x=.5f; m.y=1f; sx=m.x;
         m.setInput(-1,0);
         tick(m,20);
         check(m.x<sx,"left joystick move");
-        float beforeReverse=m.x;
-        m.setInput(1,0);tick(m,1);
-        check(m.x==beforeReverse,"no backward slide during turn");
-        tick(m,25);check(m.x>beforeReverse&&Math.sin(m.heading)>.9f,"turn first, then walk");
+        m.setInput(1,0);tick(m,25);
+        check(m.horizontalVelocity>0&&Math.sin(m.heading)>.9f,"brake, turn, then walk");
+        m.setInput(0,0);tick(m,20);
+        sx=m.x;tick(m,20);check(m.x==sx&&m.horizontalVelocity==0,"friction stops drift");
+        m.setInput(0,-1);tick(m,40);check(m.x==sx&&m.y==1&&m.lift==0,"vertical joystick cannot float");
         m.setInput(0,0);
-        sx=m.x;tick(m,20);check(m.x==sx,"release stops");
         check(m.jump(),"accepted manual jump");
         check(!m.jump(),"reject repeated mid-air jump");
         tick(m,17);check(m.lift>.60,"jump apex");
-        tick(m,18);tick(m,2);
+        tick(m,18);tick(m,3);
         check(m.lift==0,"landing");
         for(int i=0;i<50;i++){tick(m,1);check(m.lift==0,"no rebound");}
         m.setManual(false);check(!m.jump(),"no jump in automatic mode");
@@ -83,18 +85,26 @@ public final class MotionControllerTest {
         }
         MotionController edges=new MotionController(new Random(25));
         edges.setQuiet(true);
-        boolean top=false,bottom=false,left=false,right=false,vertical=false,horizontal=false;
+        boolean left=false,right=false,wasMoving=false;
         for(int i=0;i<18000;i++){
-            float ex=edges.x,ey=edges.y;tick(edges,1);
-            check(edges.onEdge(),"walk stays at perimeter");
-            float dx=Math.abs(ex-edges.x),dy=Math.abs(ey-edges.y);
-            check(dx<1e-6f||dy<1e-6f,"orthogonal-only walk");
-            top|=edges.y==0;bottom|=edges.y==1;left|=edges.x==0;right|=edges.x==1;
-            horizontal|=dx>1e-6f;vertical|=dy>1e-6f;
+            float ex=edges.x;tick(edges,1);
+            check(edges.y==1&&edges.lift==0,"normal walk stays on floor");
+            check(edges.x>=0&&edges.x<=1,"side collision");
+            left|=edges.x==0;right|=edges.x==1;wasMoving|=Math.abs(ex-edges.x)>1e-6f;
         }
-        check(top&&bottom&&left&&right&&horizontal&&vertical,"all four edges covered");
+        check(left&&right&&wasMoving,"floor patrol covers both extremes");
+        MotionController interrupted=new MotionController(new Random(4));
+        interrupted.x=.6f;interrupted.y=.25f;interrupted.setManual(true);
+        check(!interrupted.jump(),"cannot jump in mid-air");
+        float oldHeight=interrupted.y;tick(interrupted,20);
+        check(interrupted.y>oldHeight&&interrupted.y<1,"gravity pulls interrupted flight down");
+        tick(interrupted,180);check(interrupted.y==1&&interrupted.grounded(),"free fall lands on floor");
+        interrupted.setInput(1,1);tick(interrupted,250);
+        check(interrupted.x==1&&interrupted.y==1&&interrupted.horizontalVelocity==0,"right wall stops horizontal velocity");
+        interrupted.setInput(-1,-1);tick(interrupted,250);
+        check(interrupted.x==0&&interrupted.y==1&&interrupted.horizontalVelocity==0,"left wall stops horizontal velocity");
         for(float side:new float[]{0,1}){
-            MotionController climb=new MotionController(new Random(33));climb.x=side;climb.y=.8f;
+            MotionController climb=new MotionController(new Random(33));climb.x=side;climb.y=1;
             climb.requestActivity(MotionController.Activity.PARACHUTE);
             boolean climbed=false,opened=false,landed=false,accelerated=false;float prevV=0;
             for(int i=0;i<1800;i++){
@@ -126,18 +136,18 @@ public final class MotionControllerTest {
         }
         check(hidden&&secondDoor&&exited,"door disappears and mascot exits elsewhere");
         MotionController bike=new MotionController(new Random(9));
-        bike.x=.2f;bike.y=0;bike.requestActivity(MotionController.Activity.BIKE);
+        bike.x=.2f;bike.y=1;bike.requestActivity(MotionController.Activity.BIKE);
         tick(bike,100);check(Math.sin(bike.heading)>.4,"bike faces travel direction");
         check(bike.ridePhase>0,"pedals rotate with distance");
         check(brain.interpret("monta en patinete").activity==MotionController.Activity.SCOOTER,"scooter command distinct from skateboard");
         for(MotionController.Activity vehicle:new MotionController.Activity[]{MotionController.Activity.BIKE,MotionController.Activity.SKATE,MotionController.Activity.SCOOTER,MotionController.Activity.BALLOON,MotionController.Activity.ROCKET}){
             MotionController rider=new MotionController(new Random(5));
-            rider.x=(vehicle==MotionController.Activity.BALLOON||vehicle==MotionController.Activity.ROCKET)?1f:.8f;rider.y=(vehicle==MotionController.Activity.BALLOON||vehicle==MotionController.Activity.ROCKET)?.55f:1f;rider.requestActivity(vehicle);
+            rider.x=(vehicle==MotionController.Activity.BALLOON||vehicle==MotionController.Activity.ROCKET)?1f:.8f;rider.y=1f;rider.requestActivity(vehicle);
             tick(rider,120);
             check(Math.sin(rider.heading)<-.25f,"whole rider follows vehicle turning left "+vehicle);
             check(rider.ridePhase>0,"rotation tracks travel "+vehicle);
         }
         bike.setManual(true);check(bike.petVisible==1&&bike.doorAlpha==0,"manual restores visibility");
-        System.out.println("PASS: 21 activities, four-edge orthogonal patrol, both-side climb, gravity, canopy drag, floor collision, vehicle yaw, manual joystick and jump without rebound");
+        System.out.println("PASS: 21 activities, horizontal floor patrol, stick axis, acceleration/braking, both walls, jump gravity, free fall, airborne adventure landing, parachute and vehicle yaw");
     }
 }

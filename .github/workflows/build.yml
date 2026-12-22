@@ -23,8 +23,9 @@ jobs:
       - name: Pruebas de movimiento
         run: |
           mkdir -p motion-tests
-          javac -d motion-tests app/src/main/java/com/victor/mascota/MotionController.java app/src/main/java/com/victor/mascota/PetBrain.java tests/MotionControllerTest.java
+          javac -d motion-tests app/src/main/java/com/victor/mascota/MotionController.java app/src/main/java/com/victor/mascota/PetBrain.java app/src/main/java/com/victor/mascota/PlaygroundPhysics.java tests/MotionControllerTest.java tests/PlaygroundPhysicsTest.java
           java -cp motion-tests com.victor.mascota.MotionControllerTest
+          java -cp motion-tests com.victor.mascota.PlaygroundPhysicsTest
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
