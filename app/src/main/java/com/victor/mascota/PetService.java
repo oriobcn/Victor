@@ -1,18 +1,316 @@
 package com.victor.mascota;
-import android.app.*;import android.content.*;import android.content.res.Configuration;import android.graphics.*;import android.os.*;import android.view.*;import android.widget.*;import java.util.*;
+
+import android.app.*;
+import android.content.*;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.os.*;
+import android.view.*;
+import android.widget.Button;
+import java.util.*;
+
 public class PetService extends Service {
- WindowManager wm; PetView pet; LinearLayout panel; WindowManager.LayoutParams pp,cp; Handler h=new Handler(Looper.getMainLooper()); boolean manual=false,active=true; float x=.5f,y=.55f,dx=0,dy=0,phase=0,heading=0,jump=0; long last=0; int size; Button toggle; PowerManager power;
- public IBinder onBind(Intent i){return null;}
- int dp(float v){return Math.round(v*getResources().getDisplayMetrics().density);}
- public int onStartCommand(Intent i,int flags,int id){if(i!=null&&"STOP".equals(i.getAction())){stopSelf();return START_NOT_STICKY;} if(pet!=null)return START_NOT_STICKY;
- NotificationManager nm=getSystemService(NotificationManager.class);nm.createNotificationChannel(new NotificationChannel("pet","Mascota activa",NotificationManager.IMPORTANCE_LOW));PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,PetService.class).setAction("STOP"),PendingIntent.FLAG_IMMUTABLE);startForeground(1,new Notification.Builder(this,"pet").setSmallIcon(android.R.drawable.ic_menu_compass).setContentTitle("Mascota Viva").setContentText("Mascota sobre la pantalla").addAction(new Notification.Action.Builder(null,"Detener",stop).build()).build());
- if(!android.provider.Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY;}wm=getSystemService(WindowManager.class);power=getSystemService(PowerManager.class);size=dp(112);pet=new PetView(this);pp=params(size,size,WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);pp.alpha=.75f;if(Build.VERSION.SDK_INT>=31)pp.alpha=Math.min(.75f,getSystemService(android.hardware.input.InputManager.class).getMaximumObscuringOpacityForTouch());pp.gravity=Gravity.TOP|Gravity.LEFT;wm.addView(pet,pp);
- panel=new LinearLayout(this);panel.setOrientation(1);toggle=new Button(this);toggle.setText("🎮 Control");panel.addView(toggle);toggle.setOnClickListener(v->{manual=!manual;dx=dy=0;controls();});cp=params(-2,-2,0);cp.gravity=Gravity.TOP|Gravity.RIGHT;cp.y=dp(12);wm.addView(panel,cp);h.post(tick);return START_NOT_STICKY; }
- WindowManager.LayoutParams params(int w,int ht,int extra){return new WindowManager.LayoutParams(w,ht,WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|extra,PixelFormat.TRANSLUCENT);}
- void controls(){while(panel.getChildCount()>1)panel.removeViewAt(1);toggle.setText(manual?"Soltar":"🎮 Control");if(!manual)return;LinearLayout r=new LinearLayout(this);panel.addView(r);for(int k=0;k<4;k++){final int n=k;Button b=new Button(this);b.setText(new String[]{"←","↑","↓","→"}[k]);b.setMinWidth(0);b.setMinimumWidth(0);r.addView(b,new LinearLayout.LayoutParams(dp(42),dp(48)));b.setOnTouchListener((v,e)->{if(e.getAction()==0){dx=n==0?-1:n==3?1:0;dy=n==1?-1:n==2?1:0;return true;}if(e.getAction()==1||e.getAction()==3){dx=dy=0;return true;}return true;});}Button j=new Button(this);j.setText("Saltar");panel.addView(j);j.setOnClickListener(v->jump=1);}
- final Runnable tick=new Runnable(){public void run(){if(!active||pet==null)return;long now=SystemClock.uptimeMillis();float dt=Math.min(.05f,(now-last)/1000f);last=now;if(!power.isInteractive()){h.postDelayed(this,500);return;}float vx=manual?dx:(float)Math.cos(now/4500.0),vy=manual?dy:(float)Math.sin(now/5300.0)*.65f;boolean move=Math.abs(vx)+Math.abs(vy)>.05;if(move){heading=(float)Math.atan2(vx,vy);phase+=dt*9;}android.graphics.Rect bounds;if(Build.VERSION.SDK_INT>=30){bounds=wm.getCurrentWindowMetrics().getBounds();android.graphics.Insets in=wm.getCurrentWindowMetrics().getWindowInsets().getInsetsIgnoringVisibility(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());bounds=new Rect(bounds.left+in.left,bounds.top+in.top,bounds.right-in.right,bounds.bottom-in.bottom);}else{android.util.DisplayMetrics m=new android.util.DisplayMetrics();wm.getDefaultDisplay().getMetrics(m);bounds=new Rect(0,0,m.widthPixels,m.heightPixels);}int aw=Math.max(1,bounds.width()-size),ah=Math.max(1,bounds.height()-size);x=Math.max(0,Math.min(1,x+vx*dp(65)*dt/aw));y=Math.max(0,Math.min(1,y+vy*dp(65)*dt/ah));jump=Math.max(0,jump-dt*1.6f);pp.x=bounds.left+(int)(x*aw);pp.y=bounds.top+(int)(y*ah);try{wm.updateViewLayout(pet,pp);pet.invalidate();}catch(RuntimeException e){stopSelf();return;}h.postDelayed(this,33);}};
- public void onDestroy(){active=false;h.removeCallbacksAndMessages(null);if(wm!=null){if(pet!=null)wm.removeViewImmediate(pet);if(panel!=null)wm.removeViewImmediate(panel);}super.onDestroy();}
- class PetView extends View {Paint p=new Paint(3);ArrayList<Ball> balls=new ArrayList<>();Canvas c;float scale,ox,oy;PetView(Context c){super(c);}class Ball{float x,y,z,r,ry;int color;Ball(float a,float b,float d,float e,float f,int g){x=a;y=b;z=d;r=e;ry=f;color=g;}}void ball(float x,float y,float z,float r,float ry,int col){balls.add(new Ball(x,y,z,r,ry,col));}void limb(float x,float y,float z,float a,float b,float d,float r,int col){for(int i=0;i<=7;i++){float t=i/7f;ball(x+(a-x)*t,y+(b-y)*t,z+(d-z)*t,r,r,col);}}float depth(Ball b){return (float)(-b.x*Math.sin(heading)+b.z*Math.cos(heading));}
- protected void onDraw(Canvas canvas){c=canvas;scale=getWidth()/3.6f;ox=getWidth()/2f;oy=getHeight()*.85f;balls.clear();int dark=0xff42454f,white=0xfff0eee3;float step=(manual&&dx==0&&dy==0)?0:(float)Math.sin(phase);for(int side:new int[]{-1,1}){float k=step*side;limb(side*.23f,.65f,0,side*.23f,.13f+Math.max(0,k)*.17f,k*.43f,.12f,dark);ball(side*.23f,.13f+Math.max(0,k)*.17f,k*.43f+.1f,.17f,.11f,dark);limb(side*.35f,1.12f,0,side*.51f,.83f,-k*.32f,.11f,dark);}for(int i=0;i<12;i++){float t=i/11f;ball(0,.65f+t*1.18f,-.35f-t*.72f,.17f+.16f*(float)Math.sin(t*Math.PI),.23f,dark);ball(0,.7f+t*1.18f,-.32f-t*.72f,.09f,.12f,white);}ball(0,.94f,0,.4f,.48f,dark);ball(0,.9f,.28f,.25f,.31f,white);ball(0,1.59f,0,.52f,.46f,dark);for(int side:new int[]{-1,1}){ball(side*.38f,1.98f,0,.19f,.19f,dark);ball(side*.38f,1.98f,.12f,.1f,.11f,0xffcf9ba9);ball(side*.21f,1.65f,.43f,.12f,.15f,white);ball(side*.21f,1.65f,.54f,.06f,.08f,0xff15151b);}ball(0,1.9f,.29f,.13f,.16f,white);ball(0,1.46f,.43f,.26f,.16f,white);ball(0,1.54f,.62f,.1f,.07f,0xff17171a);p.setShader(null);p.setColor(0x44000000);c.drawOval(ox-scale*.65f,oy-3,ox+scale*.65f,oy+scale*.13f,p);balls.sort(Comparator.comparingDouble(this::depth));float lift=(float)Math.sin(jump*Math.PI)*.65f;for(Ball b:balls){float z=depth(b),xx=(float)(b.x*Math.cos(heading)+b.z*Math.sin(heading));float s=scale*(1+z*.08f),cx=ox+xx*s,cy=oy-(b.y+lift)*s+z*s*.22f,rx=b.r*s,ry=b.ry*s;c.save();c.translate(cx,cy);c.scale(rx,ry);p.setShader(new RadialGradient(-.35f,-.4f,1.45f,new int[]{b.color,b.color,0xff20212a},new float[]{0,.48f,1},Shader.TileMode.CLAMP));c.drawCircle(0,0,1,p);c.restore();}p.setShader(null);}
- }
+    private WindowManager wm;
+    private PetView pet;
+    private Button toggle, jumpButton;
+    private Joystick joystick;
+    private WindowManager.LayoutParams petParams, toggleParams, joystickParams, jumpParams;
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final MotionController motion = new MotionController(new Random());
+    private final Rect lastBounds = new Rect();
+    private PowerManager power;
+    private boolean active;
+    private long last;
+    private int size;
+
+    @Override public IBinder onBind(Intent intent) { return null; }
+    private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+
+    @Override public int onStartCommand(Intent intent, int flags, int id) {
+        if (intent != null && "STOP".equals(intent.getAction())) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        if (pet != null) return START_NOT_STICKY;
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel("pet", "Mascota activa", NotificationManager.IMPORTANCE_LOW));
+        PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, PetService.class).setAction("STOP"), PendingIntent.FLAG_IMMUTABLE);
+        startForeground(1, new Notification.Builder(this, "pet")
+                .setSmallIcon(android.R.drawable.ic_menu_compass)
+                .setContentTitle("Mascota Viva")
+                .setContentText("Mascota sobre la pantalla")
+                .setOngoing(true)
+                .addAction(new Notification.Action.Builder(null, "Detener", stop).build()).build());
+
+        if (!android.provider.Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY; }
+        wm = getSystemService(WindowManager.class);
+        power = getSystemService(PowerManager.class);
+        size = dp(112);
+        try {
+            pet = new PetView();
+            petParams = params(size, size, WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+            petParams.alpha = Build.VERSION.SDK_INT >= 31 ?
+                    Math.min(.75f, getSystemService(android.hardware.input.InputManager.class).getMaximumObscuringOpacityForTouch()) : .75f;
+            wm.addView(pet, petParams);
+
+            toggle = controlButton("Control");
+            toggle.setContentDescription("Tomar el control de la mascota");
+            toggle.setOnClickListener(v -> changeMode(!motion.manual));
+            toggleParams = params(dp(94), dp(44), 0);
+            wm.addView(toggle, toggleParams);
+            placeControls(safeBounds());
+            active = true;
+            last = SystemClock.uptimeMillis();
+            handler.post(tick);
+        } catch (RuntimeException e) {
+            stopSelf();
+        }
+        return START_NOT_STICKY;
+    }
+
+    private WindowManager.LayoutParams params(int w, int h, int extra) {
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(w, h,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE |
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL |
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN |
+                WindowManager.LayoutParams.FLAG_SPLIT_TOUCH | extra, PixelFormat.TRANSLUCENT);
+        p.gravity = Gravity.TOP | Gravity.LEFT;
+        return p;
+    }
+
+    private Button controlButton(String label) {
+        Button b = new Button(this);
+        b.setText(label);
+        b.setTextSize(13);
+        b.setTextColor(Color.WHITE);
+        b.setAllCaps(false);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(dp(6), 0, dp(6), 0);
+        b.setElevation(dp(2));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xe82f3748);
+        bg.setCornerRadius(dp(22));
+        bg.setStroke(dp(1), 0x9affffff);
+        b.setBackground(bg);
+        return b;
+    }
+
+    private Rect safeBounds() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowMetrics metrics = wm.getCurrentWindowMetrics();
+            Rect b = new Rect(metrics.getBounds());
+            Insets insets = metrics.getWindowInsets()
+                    .getInsetsIgnoringVisibility(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+            b.inset(insets.left, insets.top, insets.right, insets.bottom);
+            return b;
+        }
+        android.util.DisplayMetrics display = new android.util.DisplayMetrics();
+        wm.getDefaultDisplay().getMetrics(display);
+        int statusId = getResources().getIdentifier("status_bar_height", "dimen", "android");
+        int top = statusId == 0 ? 0 : getResources().getDimensionPixelSize(statusId);
+        return new Rect(0, top, display.widthPixels, display.heightPixels + top);
+    }
+
+    private void placeControls(Rect b) {
+        if (toggle != null) {
+            toggleParams.x = Math.max(b.left, b.right - toggleParams.width - dp(12));
+            toggleParams.y = b.top + dp(10);
+            wm.updateViewLayout(toggle, toggleParams);
+        }
+        if (joystick != null) {
+            joystickParams.x = b.left + dp(12);
+            joystickParams.y = Math.max(b.top, b.bottom - joystickParams.height - dp(18));
+            wm.updateViewLayout(joystick, joystickParams);
+        }
+        if (jumpButton != null) {
+            jumpParams.x = Math.max(b.left, b.right - jumpParams.width - dp(16));
+            jumpParams.y = Math.max(b.top, b.bottom - jumpParams.height - dp(30));
+            wm.updateViewLayout(jumpButton, jumpParams);
+        }
+        lastBounds.set(b);
+    }
+
+    private void changeMode(boolean enabled) {
+        motion.setManual(enabled);
+        toggle.setText(enabled ? "Soltar" : "Control");
+        toggle.setContentDescription(enabled ? "Devolver al paseo automático" : "Tomar el control de la mascota");
+        if (!enabled) {
+            remove(joystick); joystick = null;
+            remove(jumpButton); jumpButton = null;
+            return;
+        }
+        try {
+            joystick = new Joystick();
+            joystickParams = params(dp(118), dp(118), 0);
+            wm.addView(joystick, joystickParams);
+
+            jumpButton = controlButton("Saltar");
+            jumpButton.setContentDescription("Hacer un salto");
+            jumpParams = params(dp(88), dp(48), 0);
+            jumpButton.setOnClickListener(v -> motion.jump());
+            wm.addView(jumpButton, jumpParams);
+            placeControls(safeBounds());
+        } catch (RuntimeException e) {
+            changeMode(false);
+        }
+    }
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (!active || pet == null) return;
+            final long now = SystemClock.uptimeMillis();
+            float dt = Math.min(.05f, (now - last) / 1000f);
+            last = now;
+            if (!power.isInteractive()) {
+                if (joystick != null) joystick.reset();
+                handler.postDelayed(this, 500);
+                return;
+            }
+            if (!android.provider.Settings.canDrawOverlays(PetService.this)) { stopSelf(); return; }
+
+            try {
+                Rect b = safeBounds();
+                if (!lastBounds.equals(b)) placeControls(b);
+                final int aw = Math.max(1, b.width() - size);
+                final int ah = Math.max(1, b.height() - size);
+                motion.tick(dt, aw, ah, getResources().getDisplayMetrics().density);
+                petParams.x = b.left + Math.round(motion.x * aw);
+                petParams.y = b.top + Math.round(motion.y * ah);
+                wm.updateViewLayout(pet, petParams);
+                pet.invalidate();
+                handler.postDelayed(this, 33);
+            } catch (RuntimeException e) {
+                stopSelf();
+            }
+        }
+    };
+
+    private void remove(View view) {
+        if (wm != null && view != null && view.isAttachedToWindow()) {
+            try { wm.removeViewImmediate(view); } catch (RuntimeException ignored) {}
+        }
+    }
+
+    @Override public void onDestroy() {
+        active = false;
+        handler.removeCallbacksAndMessages(null);
+        remove(joystick); remove(jumpButton); remove(toggle); remove(pet);
+        super.onDestroy();
+    }
+
+    private final class Joystick extends View {
+        private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int pointer = -1;
+        private float vx, vy;
+        Joystick() {
+            super(PetService.this);
+            setContentDescription("Joystick de movimiento en cuatro direcciones");
+            setClickable(true);
+        }
+        void reset() {
+            pointer = -1; vx = vy = 0;
+            motion.setInput(0, 0);
+            invalidate();
+        }
+        private void steer(float x, float y) {
+            float radius = Math.max(1, Math.min(getWidth(), getHeight()) * .34f);
+            vx = (x - getWidth() / 2f) / radius;
+            vy = (y - getHeight() / 2f) / radius;
+            float length = (float) Math.hypot(vx, vy);
+            if (length > 1) { vx /= length; vy /= length; }
+            if (length < .17f) motion.setInput(0, 0);
+            else motion.setInput(vx, vy);
+            invalidate();
+        }
+        @Override public boolean onTouchEvent(android.view.MotionEvent e) {
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    pointer = e.getPointerId(0);
+                    steer(e.getX(), e.getY()); return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    int index = e.findPointerIndex(pointer);
+                    if (index >= 0) steer(e.getX(index), e.getY(index));
+                    return true;
+                case android.view.MotionEvent.ACTION_POINTER_UP:
+                    if (e.getPointerId(e.getActionIndex()) == pointer) reset();
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                    reset(); performClick(); return true;
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    reset(); return true;
+                default: return true;
+            }
+        }
+        @Override public boolean performClick() { super.performClick(); return true; }
+        @Override protected void onDraw(Canvas c) {
+            float cx = getWidth() / 2f, cy = getHeight() / 2f;
+            float r = Math.min(cx, cy) - dp(5);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xba222b3b);
+            c.drawCircle(cx, cy, r, p);
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(dp(1.3f)); p.setColor(0x9effffff);
+            c.drawCircle(cx, cy, r, p);
+            p.setColor(0x50ffffff);
+            c.drawCircle(cx, cy, r * .60f, p);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xffe6edf7);
+            float range = r * .66f;
+            c.drawCircle(cx + vx * range, cy + vy * range, r * .29f, p);
+        }
+    }
+
+    /** Existing projected 3D mascot, with idle stance and a single manual jump. */
+    private final class PetView extends View {
+        final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        final ArrayList<Ball> balls = new ArrayList<>();
+        PetView() { super(PetService.this); }
+        final class Ball {
+            float x,y,z,r,ry; int color;
+            Ball(float a,float b,float d,float e,float f,int g){ x=a;y=b;z=d;r=e;ry=f;color=g; }
+        }
+        void ball(float x,float y,float z,float r,float ry,int col){ balls.add(new Ball(x,y,z,r,ry,col)); }
+        void limb(float x,float y,float z,float a,float b,float d,float r,int col){
+            for(int i=0;i<=7;i++){ float t=i/7f; ball(x+(a-x)*t,y+(b-y)*t,z+(d-z)*t,r,r,col); }
+        }
+        float depth(Ball b){ return (float)(-b.x*Math.sin(motion.heading)+b.z*Math.cos(motion.heading)); }
+        @Override protected void onDraw(Canvas c){
+            float scale=getWidth()/3.6f, ox=getWidth()/2f, oy=getHeight()*.85f;
+            balls.clear();
+            int dark=0xff42454f, white=0xfff0eee3;
+            float step=(float)Math.sin(motion.phase)*motion.gait;
+            for(int side:new int[]{-1,1}){
+                float k=step*side;
+                limb(side*.23f,.65f,0,side*.23f,.13f+Math.max(0,k)*.17f,k*.43f,.12f,dark);
+                ball(side*.23f,.13f+Math.max(0,k)*.17f,k*.43f+.1f,.17f,.11f,dark);
+                limb(side*.35f,1.12f,0,side*.51f,.83f,-k*.32f,.11f,dark);
+            }
+            for(int i=0;i<12;i++){
+                float t=i/11f;
+                ball(0,.65f+t*1.18f,-.35f-t*.72f,.17f+.16f*(float)Math.sin(t*Math.PI),.23f,dark);
+                ball(0,.7f+t*1.18f,-.32f-t*.72f,.09f,.12f,white);
+            }
+            ball(0,.94f,0,.4f,.48f,dark); ball(0,.9f,.28f,.25f,.31f,white);
+            ball(0,1.59f,0,.52f,.46f,dark);
+            for(int side:new int[]{-1,1}){
+                ball(side*.38f,1.98f,0,.19f,.19f,dark); ball(side*.38f,1.98f,.12f,.1f,.11f,0xffcf9ba9);
+                ball(side*.21f,1.65f,.43f,.12f,.15f,white); ball(side*.21f,1.65f,.54f,.06f,.08f,0xff15151b);
+            }
+            ball(0,1.9f,.29f,.13f,.16f,white); ball(0,1.46f,.43f,.26f,.16f,white);
+            ball(0,1.54f,.62f,.1f,.07f,0xff17171a);
+            paint.setShader(null); paint.setColor(0x44000000);
+            c.drawOval(ox-scale*.65f,oy-3,ox+scale*.65f,oy+scale*.13f,paint);
+            balls.sort(Comparator.comparingDouble(this::depth));
+            for(Ball b:balls){
+                float z=depth(b),xx=(float)(b.x*Math.cos(motion.heading)+b.z*Math.sin(motion.heading));
+                float s=scale*(1+z*.08f),cx=ox+xx*s,cy=oy-(b.y+motion.lift)*s+z*s*.22f;
+                c.save(); c.translate(cx,cy); c.scale(b.r*s,b.ry*s);
+                paint.setShader(new RadialGradient(-.35f,-.4f,1.45f,
+                        new int[]{b.color,b.color,0xff20212a},new float[]{0,.48f,1},Shader.TileMode.CLAMP));
+                c.drawCircle(0,0,1,paint); c.restore();
+            }
+            paint.setShader(null);
+        }
+    }
 }

@@ -1,3 +1,12 @@
-# Mascota Viva 0.1
-Prototipo Android de mascota flotante. Android 8 o posterior. Concede el permiso de superposición y pulsa Iniciar mascota. El botón Control permite dirigirla y saltar; Soltar devuelve el modo autónomo. Detener mascota desde la app.
-Compilación: Gradle 8.9, Java 17 y Android SDK 35. El personaje es una proyección 3D provisional; sin IA ni acceso a mensajes o iconos. Pendiente de pruebas en dispositivos reales.
+# Mascota Viva 0.2
+
+Mascota flotante para Android 8 o posterior. Concede el permiso de superposición y pulsa Iniciar mascota. Pasea lentamente por la pantalla, se detiene, se gira hacia ti y vuelve a caminar. Sin rebotes ni saltos automáticos.
+
+- Control: activa el joystick situado abajo a la izquierda y el botón Saltar abajo a la derecha.
+- El salto es único y termina al aterrizar. No se repite por mantener pulsado el botón.
+- Soltar: oculta los controles y recupera el paseo autónomo.
+- Detener mascota desde la app o la notificación.
+
+Mantiene el personaje proyectado original de Mascota Viva 0.1. No contiene los minijuegos de Paseante 1.19 (son otro proyecto). No accede a mensajes, iconos ni capturas de pantalla.
+
+Compilación: Gradle 8.9, Java 17 y Android SDK 35 con `gradle assembleDebug`. Pruebas sobre dispositivo físico pendientes.
