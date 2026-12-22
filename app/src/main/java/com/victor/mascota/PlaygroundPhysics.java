@@ -78,16 +78,17 @@ class PlaygroundPhysics {
     }
 }
 
-final class Trail extends PlaygroundPhysics {
+class Trail extends PlaygroundPhysics {
     static final float END=34, HALF=.33f;
     static final float[][] walls={{5,6.6f,2.25f},{11,13,3.35f},{17,18.6f,2.65f},{22,24,3.7f},{28,30,3}};
+    float[][] route=walls;
     int grip=-1,face=1;
     Trail(){x=1.6f;heading=1.5708f;}
     float floor(float px){
-        for(float[] w:walls)if(px>w[0]-HALF&&px<w[1]+HALF)return w[2];
+        for(float[] w:route)if(px>w[0]-HALF&&px<w[1]+HALF)return w[2];
         return 0;
     }
-    boolean summit(){return grip>=0&&h>=walls[grip][2];}
+    boolean summit(){return grip>=0&&h>=route[grip][2];}
     @Override boolean action(){
         if(state==State.GROUND){
             state=h>0?State.FREEFALL:State.JUMP;vy=5.5f;airTime=canopy=landing=0;return true;
@@ -103,7 +104,7 @@ final class Trail extends PlaygroundPhysics {
         float dt=Math.min(.05f,Math.max(0,elapsed));clock+=dt;landing=Math.max(0,landing-dt*5);
         if(state==State.CLIMB){
             float old=h;
-            if(Math.abs(inputZ)>.18f)h=Math.max(0,Math.min(walls[grip][2],h-inputZ*dt*2.15f));
+            if(Math.abs(inputZ)>.18f)h=Math.max(0,Math.min(route[grip][2],h-inputZ*dt*2.15f));
             gait=old==h?0:1;phase+=Math.abs(h-old)*7;
             if(h==0&&inputZ>0){state=State.GROUND;grip=-1;gait=0;}
             return;
@@ -123,8 +124,8 @@ final class Trail extends PlaygroundPhysics {
                 h+=vy*dt;
             }else{h+=vy*dt-6.5f*dt*dt;vy-=13*dt;}
         }
-        for(int i=0;i<walls.length;i++){
-            float[] w=walls[i];float l=w[0]-HALF,r=w[1]+HALF;
+        for(int i=0;i<route.length;i++){
+            float[] w=route[i];float l=w[0]-HALF,r=w[1]+HALF;
             if(h>=w[2]||nx<=l||nx>=r)continue;
             if(x>l&&x<r)continue;
             face=x<=l?1:-1;nx=face==1?l:r;vx=0;
@@ -145,5 +146,88 @@ final class Trail extends PlaygroundPhysics {
             float target=x>old?1.5708f:-1.5708f;
             heading=state==State.CHUTE||state==State.FREEFALL?turn(heading,target,dt*1.9f):target;
         }
+    }
+}
+
+final class Quest extends Trail {
+    static final String[] names={"Avellanar","Cumbres de miel","Bosque lunar"};
+    static final float[][][] routes={
+        {{6,7.5f,1.8f},{15,17,2.4f},{25,26.7f,3.2f}},
+        {{4.8f,6,2.9f},{10,11.4f,2},{19,21,3.5f},{28,29.3f,2.6f}},
+        {{7,8.4f,3.6f},{13,14.4f,2.4f},{17,18.3f,3.3f},{23,24.5f,2.8f},{28,29.6f,3.9f}}
+    };
+    static final float[][][] ledges={
+        {{3.8f,.85f},{9.5f,1.45f},{12,.85f},{19,2},{21.3f,1.1f},{29,1.7f}},
+        {{2.8f,.85f},{8,2.4f},{13.6f,1.4f},{16,.8f},{23,2.7f},{25,1.8f},{30.8f,1}},
+        {{3.8f,.85f},{5.4f,1.7f},{10.5f,2.9f},{15.7f,2.8f},{20,2.4f},{21.5f,1.5f},{26.4f,2.8f},{31,2.7f}}
+    };
+    static final float[][] patrols={{10,21,29.6f},{8,15.8f,24,31},{4,10.6f,20.7f,26.3f,31.4f}};
+    static final float[][] boxes={{2.8f,11,20,30},{3,14,24.8f},{2.8f,11,20,26}};
+    int level,score,hearts,checkpoint,bank;
+    boolean finished,failed,cleared;
+    float immunity,flash,fx,fy;
+    boolean[] taken,dead,used;
+    float[][] nuts;
+    Quest(){load(0);}
+    void load(int n){
+        level=n;route=routes[n];hearts=3;checkpoint=0;cleared=failed=finished=false;
+        taken=new boolean[ledges[n].length+route.length+3];nuts=new float[taken.length][2];
+        int i=0;
+        for(float[] a:ledges[n])nuts[i++]=new float[]{a[0],a[1]+.55f};
+        for(float[] a:route)nuts[i++]=new float[]{(a[0]+a[1])/2,a[2]+.55f};
+        for(float a:new float[]{2.1f,3.3f,32})nuts[i++]=new float[]{a,.55f};
+        dead=new boolean[patrols[n].length];used=new boolean[boxes[n].length];respawn();immunity=0;
+    }
+    void respawn(){
+        x=checkpoint==0?1.1f:route[checkpoint-1][1]-.5f;h=super.floor(x);
+        vx=vy=canopy=gait=landing=airTime=flash=0;grip=-1;heading=1.5708f;
+        state=State.GROUND;immunity=1.8f;input(0,0);
+    }
+    float bug(int i){return patrols[level][i]+.79f*(float)Math.sin(clock*(1.4f+level*.24f)+i);}
+    float support(float px,float limit){
+        float base=super.floor(px);
+        for(float[] a:ledges[level])if(Math.abs(px-a[0])<.84f&&limit>=a[1]-.001f)base=Math.max(base,a[1]);
+        for(float bx:boxes[level])if(Math.abs(px-bx)<.51f&&limit>=2.39f)base=Math.max(base,2.4f);
+        return base;
+    }
+    @Override float floor(float px){return support(px,h);}
+    @Override boolean action(){
+        if(finished){score=bank=0;load(0);return true;}
+        if(failed){score=bank;load(level);return true;}
+        if(cleared){bank=score;load(level+1);return true;}
+        return super.action();
+    }
+    void reward(float a,float b,int v){score+=v;flash=.4f;fx=a;fy=b;}
+    @Override void tick(float elapsed){
+        if(finished||failed||cleared)return;
+        float dt=Math.min(.05f,elapsed);immunity=Math.max(0,immunity-dt);flash=Math.max(0,flash-dt);
+        float prev=h;super.tick(dt);
+        if(state==State.CLIMB)return;
+        if(vy<=0){
+            float top=support(x,prev);
+            if(prev>=top&&h<=top){h=top;vy=canopy=0;state=State.GROUND;}
+        }
+        for(int i=0;i<used.length;i++){
+            float bx=boxes[level][i];
+            if(Math.abs(x-bx)<.47f&&vy>0&&prev<=.76f&&h>=.76f){
+                h=.76f;vy=0;
+                if(!used[i]){used[i]=true;reward(bx,2.62f,5);hearts=Math.min(3,hearts+1);}
+            }
+        }
+        for(int i=0;i<nuts.length;i++){
+            float[] a=nuts[i];
+            if(!taken[i]&&Math.abs(x-a[0])<.49f&&Math.abs(h+.55f-a[1])<.65f){taken[i]=true;reward(a[0],a[1],1);}
+        }
+        if(x>route[1][1])checkpoint=2;
+        for(int i=0;i<dead.length;i++){
+            if(dead[i]||Math.abs(x-bug(i))>.58f||h>.53f)continue;
+            if(prev>=.39f&&vy<0){
+                dead[i]=true;state=State.JUMP;vy=4.8f;h=.55f;canopy=0;reward(x,h,3);
+            }else if(immunity<=0){
+                if(--hearts==0){failed=true;state=State.GROUND;}else respawn();
+                return;
+            }
+        }
+        if(x>=32.7f&&state==State.GROUND){finished=level==2;cleared=!finished;}
     }
 }

@@ -1,4 +1,4 @@
-# Mascota Viva 1.4
+# Mascota Viva 1.5
 
 El paracaídas conserva la dirección de vuelo al detenerse. Sendero lateral con cinco muros. Salta hacia un muro, sube o baja con el joystick y pulsa Lanzarse. El paracaídas se abre manualmente.
 Ardilla flotante Android, 21 actividades autónomas: silla de perfil, cohete con asiento, monopatín, patinete, pompas, baile, telescopio, siesta, regalo, bellota, pesca, paraguas, tambor, pintura, cometa, saludo, bicicleta, globo aerostático, puerta viajera y nube de lluvia y trepada con paracaídas.
@@ -20,3 +20,5 @@ Ardilla flotante Android, 21 actividades autónomas: silla de perfil, cohete con
 - No lee mensajes ni capturas, no usa red. Voz solo si existe TTS local en español.
 
 Compilación: Gradle 8.9, Java 17 y Android SDK 35. Prueba física pendiente.
+
+La ruta de las bellotas: tres niveles originales. Salta sobre los escarabajos, golpea flores desde abajo y llega a la bandera roja.

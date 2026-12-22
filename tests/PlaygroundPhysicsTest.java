@@ -48,6 +48,22 @@ public final class PlaygroundPhysicsTest {
             pilot.input(0,0);tick(pilot,25);float yaw=pilot.heading;tick(pilot,5);
             check(pilot.heading==yaw&&Math.sin(yaw)<-.98,"hold last heading");
         }
+        Quest q=new Quest();
+        q.x=2.8f;q.hearts=2;q.action();tick(q,17);check(q.used[0]&&q.hearts==3,"flower reward");
+        q.load(0);q.x=q.bug(0);q.h=.58f;q.vy=-4;q.state=PlaygroundPhysics.State.JUMP;tick(q,1);
+        check(q.dead[0]&&q.vy>0,"stomp");
+        q.load(0);q.x=q.bug(0);tick(q,1);check(q.hearts==2,"side damage");
+        for(int level=0;level<3;level++){
+            q.load(level);
+            for(float[] wall:q.route){
+                q.x=wall[0]-.34f;q.h=0;q.state=PlaygroundPhysics.State.GROUND;q.vx=q.vy=0;
+                q.input(1,0);q.action();tick(q,5);check(q.state==PlaygroundPhysics.State.CLIMB,"grab quest wall");
+                q.input(0,-1);tick(q,105);check(q.summit(),"top quest wall");
+                q.input(1,0);q.action();tick(q,35);check(q.x>wall[1],"clear quest wall");
+            }
+            q.x=32.8f;q.h=0;q.state=PlaygroundPhysics.State.GROUND;tick(q,1);
+            check(q.cleared||q.finished,"goal");q.action();check(q.level==(level+1)%3,"advance");
+        }
         System.out.println("PASS: four-way movement, acceleration, wall collision, climb, controlled parachute, gravity, jump and landing");
     }
 }

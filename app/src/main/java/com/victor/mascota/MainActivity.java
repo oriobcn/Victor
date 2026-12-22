@@ -63,6 +63,8 @@ public class MainActivity extends Activity {
         Button p=new Button(this);p.setText("Permitir superposición");l.addView(p);
         p.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))));
         Button start=new Button(this);start.setText("Iniciar mascota");l.addView(start);start.setOnClickListener(v->startMascot(null));
+        Button quest=new Button(this);quest.setText("Jugar · La ruta de las bellotas");l.addView(quest);
+        quest.setOnClickListener(v->{stopService(new Intent(this,PetService.class));startActivity(new Intent(this,PlaygroundActivity.class).putExtra("quest",true));});
         Button trail=new Button(this);trail.setText("Jugar · Sendero lateral");l.addView(trail);
         trail.setOnClickListener(v->{stopService(new Intent(this,PetService.class));startActivity(new Intent(this,PlaygroundActivity.class).putExtra("trail",true));});
         Button stage=new Button(this);stage.setText("Jugar · Parque en cuatro direcciones");l.addView(stage);
