@@ -111,6 +111,7 @@ public class PlaygroundActivity extends Activity {
         rise+=(Math.max(0,a.h-1.65f)-rise)*gain;
         if(a.event!=0){
             if(tones!=null&&!muted)tones.startTone(a.event==2?android.media.ToneGenerator.TONE_PROP_ACK:a.event==4?android.media.ToneGenerator.TONE_PROP_NACK:android.media.ToneGenerator.TONE_PROP_BEEP,85);
+            if(a.event==4)stage.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
             a.event=0;
         }
         boolean shop=a.inside&&!a.cave;
@@ -238,7 +239,7 @@ public class PlaygroundActivity extends Activity {
             p.setColor(0xfffff8e6);c.drawOval(x-r,y-r*.22f,x+r,y+r*.38f,p);
             c.drawCircle(x-r*.35f,y,r*.44f,p);c.drawCircle(x+r*.16f,y-r*.17f,r*.58f,p);c.drawCircle(x+r*.63f,y+r*.06f,r*.37f,p);
         }
-        final Bitmap[] sheets={BitmapFactory.decodeResource(getResources(),R.drawable.ink),BitmapFactory.decodeResource(getResources(),R.drawable.land),BitmapFactory.decodeResource(getResources(),R.drawable.hero),BitmapFactory.decodeResource(getResources(),R.drawable.turn)};
+        final Bitmap[] sheets={BitmapFactory.decodeResource(getResources(),R.drawable.ink),BitmapFactory.decodeResource(getResources(),R.drawable.land),BitmapFactory.decodeResource(getResources(),R.drawable.hero),BitmapFactory.decodeResource(getResources(),R.drawable.turn),BitmapFactory.decodeResource(getResources(),R.drawable.run),BitmapFactory.decodeResource(getResources(),R.drawable.climb),BitmapFactory.decodeResource(getResources(),R.drawable.slash)};
         final Rect cell=new Rect();
         final RectF dest=new RectF();
         void stamp(Canvas c,int n,float x,float y,float w,float h){
@@ -261,15 +262,16 @@ public class PlaygroundActivity extends Activity {
                 if(a.gait>.2f)id+=step==0?4:step==2?8:0;
                 if(id%4==0||id%4==3)face=1;
             }else if(a.gait>.18f){
-                id=step==0?33:step==2?35:34;
+                id=64+(int)(a.runPhase*.97f)%8;
                 bob=step%2==1?.17f:.085f;
             }
             if(a.duck>0){id=a.duck>.65f?61:60;bob=.13f*a.duck;}
-            if(a.landing>.25f&&a.state==PlaygroundPhysics.State.GROUND){id=a.landing>.6f?43:63;bob=.14f;}
-            if(a.state==PlaygroundPhysics.State.JUMP||a.state==PlaygroundPhysics.State.FREEFALL)id=a.vy>0?40:42;
+            if(a.landing>.25f&&a.state==PlaygroundPhysics.State.GROUND){id=79;bob=.14f;}
+            if(a.state==PlaygroundPhysics.State.JUMP||a.state==PlaygroundPhysics.State.FREEFALL)id=a.airTime<.042f?72:a.airTime<.084f?73:a.vy>2?74:a.vy>.55f?75:a.vy>-.7f?76:a.vy>-2.4f?77:78;
             if(a.state==PlaygroundPhysics.State.CLIMB){
-                id=rim>.88f?32:rim>.45f?47:rim>.04f?46:44+((int)(a.phase*1.1f)%2);
-                face=1;
+                int climb=(int)(a.phase*1.27324f);
+                id=rim>0?88+Math.min(7,(int)(rim*8)):80+climb%8;
+                face=rim>0||climb%16<8?1:-1;
             }
             if(a.state==PlaygroundPhysics.State.CHUTE){
                 id=46;float k=a.canopy;
@@ -280,16 +282,15 @@ public class PlaygroundActivity extends Activity {
             }
             if(a.roll>0||a.tumble>0){
                 float phase=1-(a.tumble>0?a.tumble/.42f:a.roll/.48f);
-                id=phase<.12f?61:phase>.9f?63:62;
-                if(id==62){twist=360*(phase-.12f)/.78f;size=1.31f;bob=.05f;}
+                id=104+Math.min(7,Math.max(0,(int)(phase*8)));
+                size=1.48f;
             }
             c.save();c.scale(face,1);
             if(a.spin>0){
                 float q=1-a.spin/.42f;
-                id=q<.12f?36:q<.285f?37:q<.52f?38:q<.73f?39:q<.87f?63:60;
+                id=q<.286f?96+Math.min(3,(int)(q*14)):q<.655f?100+(int)((q-.286f)*8):q<.88f?103:96;
                 advance=.22f*(float)Math.sin(Math.PI*q);
-                bob=id==38?.31f:id==39?.20f:id==36?.13f:0;
-                size=id==38?2.16f:1.75f;
+                size=id==101?2.35f:id==102?2.05f:1.76f;
                 if(a.active()){
                     p.setStyle(Paint.Style.STROKE);p.setColor(0xff971e14);p.setStrokeWidth(.069f);
                     float sweep=(.30f-a.spin)/.155f;
@@ -298,7 +299,8 @@ public class PlaygroundActivity extends Activity {
                     c.drawArc(-1.12f,-1.84f,1.52f,.40f,-118+106*sweep,88,false,p);
                 }
             }
-            float ground=size*(.5f-soles[id-32]/192f);
+            if(a.blink>.1f)twist=-27*(a.blink-.1f)/.3f;
+            float ground=id>=64?-size*.5f:size*(.5f-soles[id-32]/192f);
             float motion=id==34?-.095f:id==32?bob:0;
             c.translate(advance,ground+motion);c.rotate(twist);
             stamp(c,id,0,0,size,size);
@@ -317,7 +319,7 @@ public class PlaygroundActivity extends Activity {
                 oval(c,0xff816f58,x,z,size*.39f,.075f);
                 if(i==9)fill(c,0xff443731,x-.01f,-5,x+.01f,y-.28f);
                 c.save();c.translate(x,y-size*base);c.scale(x<a.x?-1:1,1);
-                c.rotate(a.recoil[i]*64+3*(float)Math.sin(a.clock*10+i));
+                c.rotate(a.recoil[i]*105+3*(float)Math.sin(a.clock*10+i));
                 stamp(c,id,0,0,size,size);c.restore();
                 if(a.life(i)<a.maxLife(i)||i==10||a.range(x,a.mobZ(i))<2.7f){
                     float w=i==10?1.48f:.91f,top=y-2*base*size-.22f;
@@ -326,7 +328,7 @@ public class PlaygroundActivity extends Activity {
                 }
             }
             if(front&&a.sparks>0)for(int j=0;j<11;j++){
-                float len=(.21f-a.sparks)*(j%3+2),vx=(float)Math.cos(j*2.4),vy=(float)Math.sin(j*2.4),y=a.hitZ*DEPTH_SCALE-a.hitH;
+                float len=(.21f-a.sparks)*(j%3+2),vx=(float)Math.cos(j*2.4),vy=(float)Math.sin(j*2.4),y=a.hitZ*DEPTH_SCALE-a.hitH+4.9f*(.19f-a.sparks)*(.19f-a.sparks);
                 p.setColor(j%2==0?0xffffecb0:0xffb52c16);p.setStrokeWidth(.04f);
                 c.drawLine(a.hitX+vx*len*.52f,y+vy*len*.52f,a.hitX+vx*len,y+vy*len,p);
             }

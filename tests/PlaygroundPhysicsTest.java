@@ -21,6 +21,9 @@ public final class PlaygroundPhysicsTest {
     }
     public static void main(String[] args){
         groundRoute();
+        Forest arc=new Forest();arc.heading=-1.57f;arc.fire();
+        float start=arc.sh;tick(arc,10);check(arc.sh>start,"projectile ascent");
+        tick(arc,31);check(arc.sh==0&&arc.shot==0,"projectile landing");
         Forest duel=new Forest();
         duel.safe=100;duel.heading=1.570796f;
         for(int n=0;n<4;n++){
@@ -28,6 +31,7 @@ public final class PlaygroundPhysicsTest {
             for(int j=0;j<52;j++){
                 duel.x=duel.mobX(0)-.81f;duel.z=duel.mobZ(0);
                 tick(duel,1);
+                if(j==13)check(duel.pushX[0]>.1f&&duel.lift[0]>0,"impact impulse");
                 if(j<5)check(duel.health[0]==4-n,"no early damage");
             }
             check(duel.health[0]==3-n,"single strike");

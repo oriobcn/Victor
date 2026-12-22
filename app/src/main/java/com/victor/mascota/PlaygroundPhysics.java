@@ -355,7 +355,8 @@ final class Forest extends Park {
     static final int COUNT=11;
     final int[] health={4,4,4,4,4,4,4,4,5,4,5};
     final float[] pushX=new float[COUNT],pushZ=new float[COUNT],lift=new float[COUNT],up=new float[COUNT],recoil=new float[COUNT];
-    float blade,chain,freeze,sparks,hitX,hitZ,hitH,duck,tumble,dodgeCooldown,runPhase,foot=1.57f,walkAngle=1.57f;
+    final float[] kickX=new float[COUNT],kickZ=new float[COUNT];
+    float shotVy,blade,chain,freeze,sparks,hitX,hitZ,hitH,duck,tumble,dodgeCooldown,runPhase,foot=1.57f,walkAngle=1.57f;
     boolean low,queued;
     int struck,combo;
     int maxLife(int i){return i==8||i==10?5:4;}
@@ -380,8 +381,11 @@ final class Forest extends Park {
     void contacts(float old,float t){
         for(int i=0;i<COUNT;i++){
             recoil[i]=Math.max(0,recoil[i]-t);
-            float decay=(float)Math.exp(-t*4);
-            pushX[i]*=decay;pushZ[i]*=decay;
+            float decay=(float)Math.exp(-t*7);
+            float back=(float)Math.exp(-t*(recoil[i]>0?.6f:4));
+            pushX[i]=pushX[i]*back+kickX[i]*(1-decay)/7;
+            pushZ[i]=pushZ[i]*back+kickZ[i]*(1-decay)/7;
+            kickX[i]*=decay;kickZ[i]*=decay;
             up[i]-=GRAVITY*t;lift[i]+=up[i]*t;
             if(lift[i]<0){lift[i]=0;up[i]=0;}
             if(gone(i)||recoil[i]>0)continue;
@@ -399,10 +403,12 @@ final class Forest extends Park {
                 if(bolt)shot=0;
                 if(stomp){vy=4.4f;state=State.JUMP;branch=-1;canopy=0;}
                 sparks=.19f;hitX=ax;hitZ=az;hitH=ay+.38f;
-                freeze=slash?.045f:.025f;event=4;
-                float kick=i==10?.18f:combo==2?.61f:.38f;
-                pushX[i]+=kick*ex/Math.max(.1f,dist);pushZ[i]+=kick*ez/Math.max(.1f,dist);
-                up[i]=i==10?.9f:1.8f;recoil[i]=.21f;
+                boolean heavy=slash&&combo==2;
+                freeze=heavy?.085f:slash?.06f:.035f;event=4;
+                float kick=i==10?1.65f:heavy?6.6f:4.1f;
+                kickX[i]=kick*(dist>.01f?ex/dist:(float)Math.sin(blade));
+                kickZ[i]=kick*(dist>.01f?ez/dist:(float)Math.cos(blade));
+                up[i]=i==10?1.15f:heavy?3.2f:2.45f;recoil[i]=.26f;
                 if(i==10){beat=.2f;boss--;health[i]=boss;}else health[i]--;
                 if(life(i)<=0){
                     puff(ax,az);
@@ -412,8 +418,9 @@ final class Forest extends Park {
             }else if(body&&tumble<=0){
                 if(safe<=0&&shield<=0){
                     hurt();
-                    vx=-ex*3.5f;vz=-ez*3.5f;
-                    if(state==State.GROUND){state=State.JUMP;vy=1.65f;branch=-1;}
+                    freeze=.065f;spin=0;queued=false;
+                    vx=-ex*4/Math.max(.1f,dist);vz=-ez*4/Math.max(.1f,dist);
+                    if(state==State.GROUND){state=State.JUMP;vy=2.2f;airTime=0;branch=-1;}
                 }
                 if(over)return;
             }
@@ -424,23 +431,25 @@ final class Forest extends Park {
         ammo--;shot=.85f;sx=x;sz=z;sh=h+.36f;
         float angle=Math.hypot(inputX,inputZ)>.2f?(float)Math.atan2(inputX,inputZ):heading;
         ux=(float)Math.sin(angle);uz=(float)Math.cos(angle);
-        float best=6,tx=ux,tz=uz;
+        float target=sh,best=6,tx=ux,tz=uz;
         for(int i=-bugs.length;i<foes.length;i++){
             int b=-i-1;
             if(i<0?(kills&(1<<b))!=0:(enemyMask&(1<<i))!=0||i==4&&!crest||i==1&&buried())continue;
             float ax=(i<0?bx(b):foes[i][0])-x,az=(i<0?bugs[b][1]:foes[i][1])-z;
             float d=(float)Math.hypot(ax,az),alt=i<0?0:foeH(i);
             if(d>.01f&&d<best&&Math.abs(alt-h)<.88f&&ax*ux+az*uz>.86f*d){
-                best=d;tx=ax/d;tz=az/d;sh=alt+.32f;
+                best=d;tx=ax/d;tz=az/d;target=alt+.32f;
             }
         }
+        float flight=Math.max(.06f,best/9);
+        shotVy=(target-sh)/flight+.5f*GRAVITY*flight;
         ux=tx;uz=tz;event=3;
     }
     boolean action(){
         if(over){tumble=0;queued=low=false;recover();return true;}
         if(tumble>0)return false;
         if(won){
-            for(int i=0;i<COUNT;i++){health[i]=maxLife(i);pushX[i]=pushZ[i]=up[i]=lift[i]=recoil[i]=0;}queued=low=false;
+            for(int i=0;i<COUNT;i++){health[i]=maxLife(i);kickX[i]=kickZ[i]=pushX[i]=pushZ[i]=up[i]=lift[i]=recoil[i]=0;}queued=low=false;
             super.action();grace=buffer=stun=cool=refill=treeGrip=0;foes[0][0]=29;foes[0][1]=5;enemyMask=spent=pack=0;armor=2;boss=5;ammo=8;
             rescued=crest=opened=tree=inside=cave=found=mission=doubled=false;branch=-1;
             shot=spin=slide=shield=notice=roll=0;return true;
@@ -520,7 +529,10 @@ final class Forest extends Park {
         stun=Math.max(0,stun-t);shield=Math.max(0,shield-t);cool=Math.max(0,cool-t);
         flash=Math.max(0,flash-t);impact=Math.max(0,impact-t*3);
         wind=.85f*(float)Math.sin(clock*.85);
-        if(shot>0){shot-=t;sx+=ux*t*9;sz+=uz*t*9;}
+        if(shot>0){shot-=t;sx+=ux*t*9;sz+=uz*t*9;
+            sh+=shotVy*t-.5f*GRAVITY*t*t;shotVy-=GRAVITY*t;
+            if(sh<=0){sh=shot=0;puff(sx,sz);}
+        }
         if(shield>0)safe=Math.max(.2f,safe);
         if(tree){
             clock=(clock+t)%300;
