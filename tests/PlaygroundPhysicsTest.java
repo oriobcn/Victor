@@ -3,6 +3,25 @@ public final class PlaygroundPhysicsTest {
     static void check(boolean ok,String msg){if(!ok)throw new AssertionError(msg);}
     static void tick(PlaygroundPhysics p,int n){for(int i=0;i<n;i++)p.tick(.02f);}
     public static void main(String[] args){
+        Forest f=new Forest();
+        f.action();f.release();tick(f,9);float shortH=f.h;tick(f,60);f.action();tick(f,9);check(f.h>shortH,"variable jump");tick(f,60);
+        f.coins=5;f.buy(1);f.action();check(f.extra()&&f.action()&&!f.extra(),"double jump");tick(f,80);
+        f.keys=3;f.x=22;f.z=11;tick(f,1);check(f.opened&&!f.won,"unlock");
+        f.x=31;f.z=7;f.action();f.input(0,-1);tick(f,74);check(f.branch==0,"tree");
+        for(int k=1;k<5;k++){
+            f.input(1,0);f.action();
+            for(int j=0;j<60&&f.branch<0;j++){
+                if(f.x>=f.plank(k)-.28f)f.input(-.45f,0);
+                if(f.vx<=0&&f.x>f.plank(k)-.38f)f.input(0,0);
+                tick(f,1);
+            }
+            check(f.branch==k,"branch "+k+" x="+f.x+" y="+f.h+" z="+f.z);
+            f.input(0,0);tick(f,15);
+        }
+        f.action();check(f.inside&&f.crest,"house");f.action();
+        f.branch=-1;f.h=0;f.x=45;f.z=7;
+        for(int j=0;j<320&&!f.won;j++){f.x=f.foes[4][0];f.z=f.foes[4][1];f.attack();tick(f,1);}
+        check(f.won&&f.boss==0,"boss");
         Park park=new Park();
         park.input(0,-1);tick(park,95);park.action();tick(park,53);check(park.pulling&&!park.action(),"grip");park.input(0,0);tick(park,55);check(park.edge()==1&&!park.pulling,"stand");
         check(park.keys==1,"summit key");

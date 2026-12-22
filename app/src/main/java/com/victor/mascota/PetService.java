@@ -469,7 +469,7 @@ public class PetService extends Service {
         private final float[][] grips=new float[2][3], feet=new float[2][3];
         private final MotionController motion;
         private final PetService owner;
-        float externalAirPose,rim,handLevel,fall;
+        float externalAirPose,rim,handLevel,fall,inertia;
         private float easeRim(float start,float end){
             float v=Math.max(0,Math.min(1,(rim-start)/(end-start)));
             return v*v*(3-2*v);
@@ -1197,7 +1197,7 @@ public class PetService extends Service {
             float wave=(float)Math.sin(motion.animationClock*2.35f-motion.phase*.35f)*(.06f+.07f*motion.gait);
             for(int i=0;i<21;i++){
                 float t=i/20f;
-                float x=wave*t*t+.24f*(float)Math.sin(t*2.0f)+lean*.7f*t;
+                float x=(wave+inertia)*t*t+.24f*(float)Math.sin(t*2.0f)+lean*.7f*t;
                 float y=.64f+1.50f*t-.12f*t*t;
                 // Big curved tail turning gently back towards the head.
                 float z=-.23f-.91f*(float)Math.sin(t*1.85f);
