@@ -605,7 +605,7 @@ public class PetService extends Service {
         }
         private void prepareCoat(){
             coatShader=new LinearGradient(ox-scale*.7f,oy-scale*2.55f,ox+scale*.65f,oy+scale*.20f,
-                new int[]{0xffffc37f,0xfff0a15b,0xffdf7c37,0xffba5427},
+                owner==null?new int[]{0xff77716b,0xff44413f,0xff272627,0xff141316}:new int[]{0xffffc37f,0xfff0a15b,0xffdf7c37,0xffba5427},
                 new float[]{0,.34f,.69f,1},Shader.TileMode.CLAMP);
             creamShader=new LinearGradient(ox-scale*.25f,oy-scale*2.05f,ox+scale*.23f,oy-scale*.16f,
                 new int[]{0xfffff4de,0xffffe5b9,0xffedc28a},null,Shader.TileMode.CLAMP);
@@ -621,7 +621,7 @@ public class PetService extends Service {
             skinPath.op(tailPath,Path.Op.UNION);
             paint.setShader(null);paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(Math.max(.9f,dp(.65f)));paint.setStrokeJoin(Paint.Join.ROUND);
-            paint.setColor(0xffa45a2e);c.drawPath(skinPath,paint);
+            paint.setColor(owner==null?0xff1a1514:0xffa45a2e);c.drawPath(skinPath,paint);
             paint.setStyle(Paint.Style.FILL);paint.setShader(coatShader);
             c.drawPath(skinPath,paint);paint.setShader(null);
         }
@@ -1225,9 +1225,51 @@ public class PetService extends Service {
             }
             tailPath.close();
         }
+        float cut;
+        private final Path silk=new Path();
+        private void ronin(Canvas c){
+            paint.setShader(null);paint.setStyle(Paint.Style.FILL);
+            float face=sin<0?-1:1;
+            c.save();c.translate(ox,sy(0,1.81f,0));c.scale(scale*face,scale);
+            float wave=.085f*(float)Math.sin(motion.animationClock*6);
+            for(int j=0;j<2;j++){
+                float a=j==0?wave:-wave+.17f;
+                silk.reset();silk.moveTo(-.32f,0);silk.cubicTo(-.68f,-.2f,-1.03f,a+.26f,-1.51f+j*.19f,a-.1f);
+                silk.cubicTo(-1.09f,a+.46f,-.76f,-.02f,-.33f,.09f);silk.close();
+                paint.setColor(j==0?0xff911b17:0xffce281a);c.drawPath(silk,paint);
+            }
+            paint.setColor(0xff9f1713);c.drawOval(-.49f,-.064f,.48f,.069f,paint);
+            paint.setColor(0xffee4931);c.drawOval(-.44f,-.058f,.43f,-.004f,paint);
+            paint.setColor(0xffffca65);c.drawCircle(.30f,.005f,.048f,paint);
+            c.restore();
+            if(motion.climbPose>.05f||motion.parachute>.02f||cos<-.75f)return;
+            c.save();c.translate(ox,sy(0,.92f,0));c.scale(scale*face,scale);
+            paint.setColor(0xff201f20);
+            c.drawOval(-.39f,-.32f,.39f,.33f,paint);
+            for(int i=0;i<4;i++){
+                float y=-.29f+i*.145f;
+                paint.setColor(0xff46433e);c.drawRect(-.32f,y,.34f,y+.09f,paint);
+                paint.setColor(0xffcbae77);c.drawRect(-.32f,y,.34f,y+.016f,paint);
+                c.drawCircle(-.24f,y+.05f,.023f,paint);c.drawCircle(.26f,y+.05f,.023f,paint);
+            }
+            paint.setColor(0xff92251b);c.drawRect(-.37f,.19f,.37f,.285f,paint);
+            c.restore();
+            float[] hand=grips[sin>0?0:1];
+            c.save();c.translate(partX(hand[0],hand[1],hand[2]),sy(hand[0],hand[1],hand[2]));
+            c.scale(face*scale,scale);
+            c.rotate(cut>0?46-147*cut/.36f:17+3*(float)Math.sin(motion.phase)*motion.gait);
+            paint.setColor(0xff19191b);c.drawRect(-.31f,-.052f,.21f,.052f,paint);
+            paint.setColor(0xffd5a750);c.drawRect(.16f,-.15f,.22f,.15f,paint);
+            for(int k=0;k<4;k++)c.drawRect(-.3f+k*.058f,-.046f,-.28f+k*.058f,.046f,paint);
+            silk.reset();silk.moveTo(.22f,-.06f);silk.quadTo(.91f,-.044f,1.42f,-.18f);
+            silk.quadTo(1.31f,.021f,.22f,.055f);silk.close();
+            paint.setColor(0xff242224);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(.045f);c.drawPath(silk,paint);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(0xfffff6dc);c.drawPath(silk,paint);
+            paint.setColor(0xff474039);c.drawCircle(0,0,.108f,paint);c.restore();
+        }
         private void drawTail(Canvas c){
             paint.setShader(new LinearGradient(tx[11]-scale*.3f,ty[20],tx[8]+scale*.40f,ty[0],
-                new int[]{0xffffc887,0xffe99447,0xffc8672c,0xffbe5b25},null,Shader.TileMode.CLAMP));
+                owner==null?new int[]{0xff91877a,0xff4a4540,0xff282527,0xff16161a}:new int[]{0xffffc887,0xffe99447,0xffc8672c,0xffbe5b25},null,Shader.TileMode.CLAMP));
             paint.setStyle(Paint.Style.FILL);c.drawPath(tailPath,paint);paint.setShader(null);
             softTone(c,tailPath,tx[12]-scale*.10f,ty[12]-scale*.12f,scale*.56f,0x55ffe1a7);
         }
@@ -1385,6 +1427,9 @@ public class PetService extends Service {
                     elbowY=mix(elbowY,1.15f+.15f*beat,motion.mini);
                     elbowX=mix(elbowX,side*.52f,motion.mini);
                 }
+                if(owner==null&&side==(sin>0?-1:1)&&climb<.05f&&para<.05f){
+                    handZ=.48f;handY=.95f+.15f*cut/.36f;elbowZ=.22f;
+                }
                 grips[side<0?0:1][0]=handX;grips[side<0?0:1][1]=handY;grips[side<0?0:1][2]=handZ;
                 limbChain(ax,ay,az,elbowX,elbowY,elbowZ,handX,handY,handZ,.123f,.096f);
                 ball(handX,handY,handZ,.115f,.108f,FUR);
@@ -1393,8 +1438,8 @@ public class PetService extends Service {
             ball(0,.71f,-.015f,.34f,.24f,FUR);
             shapedBall(0,.99f,pitch*.45f,.385f,.47f,FUR,BELLY);
             if(cos>-.32f)shapedBall(0,.94f,.275f+pitch*.45f,.255f,.36f,CREAM,BELLY);
-            ball(0,1.27f,.10f+pitch,.34f,.09f,SCARF);
-            ball(.13f,1.21f,.31f+pitch,.085f,.13f,SCARF);
+            ball(0,1.27f,.10f+pitch,.34f,.09f,owner==null?0xffb22619:SCARF);
+            ball(.13f,1.21f,.31f+pitch,.085f,.13f,owner==null?0xff891c13:SCARF);
             detail(.13f,1.23f,.40f+pitch,.035f,.043f,0xffa4efe0);
             float headY=1.60f+.018f*(float)Math.sin(motion.phase)*walk;
             float headZ=pitch+.018f*(float)Math.sin(motion.animationClock*1.7f);
@@ -1465,6 +1510,7 @@ public class PetService extends Service {
                 if(cos<-.12f)drawTail(c);
                 miniProps(c,true);drawParachute(c,true);
             }
+            if(owner==null)ronin(c);
             chairFront(c);
             drawSpeech(c);
             paint.setShader(null);

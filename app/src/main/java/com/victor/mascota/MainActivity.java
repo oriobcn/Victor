@@ -33,16 +33,18 @@ public class MainActivity extends Activity {
         ScrollView scroll=new ScrollView(this);
         LinearLayout l=new LinearLayout(this);
         l.setOrientation(LinearLayout.VERTICAL);
-        l.setPadding(dp(20),dp(26),dp(20),dp(26));l.setBackgroundColor(0xff182230);
+        l.setPadding(dp(20),dp(26),dp(20),dp(26));l.setBackgroundColor(0xff1e1a19);
         l.addView(text("Mascota Viva",28,0xffffdca5));
-        TextView valley=text("EL VALLE DE LAS TRES LLAVES",13,0xff85dcc1);
+        ImageView art=new ImageView(this);art.setScaleType(ImageView.ScaleType.CENTER_CROP);art.setImageResource(R.drawable.sumi);
+        l.addView(art,new LinearLayout.LayoutParams(-1,dp(140)));
+        TextView valley=text("LA SENDA DEL ARCE",13,0xffe2b36b);
         valley.setPadding(0,dp(20),0,dp(8));l.addView(valley);
-        stage=new Button(this);stage.setAllCaps(false);stage.setTextSize(17);stage.setTextColor(0xff172c30);
+        stage=new Button(this);stage.setAllCaps(false);stage.setTextSize(17);stage.setTextColor(0xfffff4dc);
         android.graphics.drawable.GradientDrawable gold=new android.graphics.drawable.GradientDrawable();
-        gold.setColor(0xffffc456);gold.setCornerRadius(dp(18));stage.setBackground(gold);
+        gold.setColor(0xffac2a1c);gold.setCornerRadius(dp(18));stage.setBackground(gold);
         l.addView(stage,new LinearLayout.LayoutParams(-1,dp(60)));
         stage.setOnClickListener(v->{stopService(new Intent(this,PetService.class));startActivity(new Intent(this,PlaygroundActivity.class));});
-        TextView pet=text("MASCOTA DE ESCRITORIO",13,0xff85dcc1);pet.setPadding(0,dp(28),0,0);l.addView(pet);
+        TextView pet=text("MASCOTA DE ESCRITORIO",13,0xffe2b36b);pet.setPadding(0,dp(28),0,0);l.addView(pet);
         TextView desc=text("Tu ardilla recorre el suelo de la pantalla y vive 21 aventuras. Puedes hablarle, controlarla y hacer que salte.",16,0xffe6edf7);
         desc.setPadding(0,dp(9),0,dp(14));l.addView(desc);
         stats=text("",13,0xffabdcd6);stats.setPadding(0,0,0,dp(12));l.addView(stats);
@@ -78,7 +80,7 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){
         super.onResume();
         SharedPreferences game=getSharedPreferences("forest22",MODE_PRIVATE);
-        stage.setText(game.contains("x")?"Continuar   ·   "+Integer.bitCount(game.getInt("keys",0))+"/3 llaves   ›":"Jugar en el valle   ›");
+        stage.setText(game.contains("x")?"Continuar   ·   "+Integer.bitCount(game.getInt("keys",0))+"/3 llaves   ›":"Iniciar aventura   ›");
         if(stats!=null)stats.setText("Estado: "+prefs.getString("mood","curiosa")+"  •  Momentos: "+prefs.getInt("moments",0)+"\nActividad favorita solicitada: "+prefs.getString("favorite","pasear"));
     }
 }
