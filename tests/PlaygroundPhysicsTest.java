@@ -3,6 +3,19 @@ public final class PlaygroundPhysicsTest {
     static void check(boolean ok,String msg){if(!ok)throw new AssertionError(msg);}
     static void tick(PlaygroundPhysics p,int n){for(int i=0;i<n;i++)p.tick(.02f);}
     public static void main(String[] args){
+        Park park=new Park();
+        park.input(0,-1);tick(park,95);park.action();tick(park,100);
+        check(park.keys==1,"summit key");
+        park.input(0,0);park.action();tick(park,150);
+        park.x=13;park.z=10;park.vz=0;tick(park,20);
+        check(park.keys==2,"spring key");
+        park.state=PlaygroundPhysics.State.GROUND;park.h=park.vy=0;
+        park.x=2;park.z=11;tick(park,10);check(park.x==24,"portal lock");
+        park.x=23;park.z=4;tick(park,1);check(park.keys==3,"last key");
+        park.x=22;park.z=11;tick(park,1);check(park.won,"treasure");
+        park.action();check(!park.won&&park.keys==0&&park.collected==0,"reset");
+        park.x=park.bx(0);park.z=5;park.h=.43f;park.vy=-3;park.state=PlaygroundPhysics.State.JUMP;
+        tick(park,1);check(park.kills==1&&park.dust>0,"park stomp");
         PlaygroundPhysics p=new PlaygroundPhysics();
         float x=p.x,z=p.z;
         p.input(1,0);tick(p,25);check(p.x>x&&p.z==z,"right");

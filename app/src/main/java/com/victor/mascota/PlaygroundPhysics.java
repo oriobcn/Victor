@@ -3,7 +3,7 @@ package com.victor.mascota;
 /** World coordinates: x (left/right), z (depth), h (height in metres-like units).
  *  The desktop patrol uses a separate floor; this playground has a true 2D floor. */
 class PlaygroundPhysics {
-    static final float WIDTH=10, DEPTH=6, RADIUS=.46f;
+    static final float WIDTH=26, DEPTH=14, RADIUS=.46f;
     static final float WALL_LEFT=2.15f,WALL_RIGHT=7.85f,WALL_FRONT=.85f,WALL_HEIGHT=2.35f;
     static final float GRAVITY=9.8f, JUMP_SPEED=3.45f;
     enum State{GROUND,JUMP,CLIMB,FREEFALL,CHUTE}
@@ -231,5 +231,59 @@ final class Quest extends Trail {
             }
         }
         if(x>=32.7f&&state==State.GROUND){finished=level==2;cleared=!finished;}
+    }
+}
+
+final class Park extends PlaygroundPhysics {
+    final float[][] goals={{5,1.31f,2.25f},{13,10,1.28f},{23,4,0},{22,11,0}};
+    final float[][] pads={{13,10},{9,5},{20,8}};
+    final float[][] gates={{2,11},{24,7}};
+    final float[][] bugs={{7,5},{11,8},{17,10},{21,4},{22,9},{16,5}};
+    final float[][] nuts={{4,4},{6,4},{5,3},{8,5},{9,6},{10,7},{11,9},{12,10},{14,10},{16,9},{18,8},{20,7},{21,6},{22,5},{23,6},{23,8},{22,10},{3,8},{2,10},{18,3}};
+    int keys,coins,hp=3,mask,kills;
+    boolean won,over,locked;
+    float safe,dust,dx,dz;
+    float distance(float[] a){return (float)Math.hypot(x-a[0],z-a[1]);}
+    float bx(int i){return bugs[i][0]+1.25f*(float)Math.sin(clock*1.6+i);}
+    int target(){
+        int t=3;float d=100;
+        for(int i=0;i<3;i++)if((mask&(1<<i))==0&&distance(goals[i])<d){t=i;d=distance(goals[i]);}
+        return t;
+    }
+    String guide(){
+        if(over)return "Sin vidas · "+coins+" bellotas";
+        if(won)return "¡Tesoro!  "+coins+"/20 bellotas";
+        int i=target();float[] a=goals[i];
+        if(distance(a)<1.6f&&i<2)return i==0?"Trepa por el centro del muro":"Pisa la seta roja";
+        int dir=(int)Math.round(Math.atan2(a[1]-z,a[0]-x)*4/Math.PI);
+        return "♥♥♥".substring(0,hp)+"   "+keys+"/3 llaves   "+coins+"/20   "+"→↘↓↙←↖↑↗".charAt((dir+8)%8)+(i==3?" Cofre":"");
+    }
+    @Override boolean action(){
+        if(over||won){
+            x=5;z=4.4f;state=State.GROUND;h=vx=vz=vy=canopy=safe=dust=0;
+            keys=coins=mask=kills=collected=0;hp=3;locked=won=over=false;return true;
+        }
+        return super.action();
+    }
+    int collected;
+    @Override void tick(float elapsed){
+        if(won||over)return;
+        float old=h;super.tick(elapsed);
+        safe=Math.max(0,safe-elapsed);dust=Math.max(0,dust-elapsed);
+        if(state==State.GROUND){
+            for(float[] pad:pads)if(distance(pad)<.54f){state=State.FREEFALL;vy=5.9f;h=.01f;airTime=0;break;}
+            if(distance(gates[0])>.9f&&distance(gates[1])>.9f)locked=false;
+            for(int i=0;i<2&&!locked;i++)if(distance(gates[i])<.56f){
+                x=gates[1-i][0];z=gates[1-i][1];locked=true;safe=1;
+            }
+        }
+        for(int i=0;i<3;i++)if((mask&(1<<i))==0&&distance(goals[i])<.68f&&Math.abs(h-goals[i][2])<.38f){mask|=1<<i;keys++;}
+        for(int i=0;i<nuts.length;i++)if((collected&(1<<i))==0&&distance(nuts[i])<.53f&&h<.8f){collected|=1<<i;coins++;if(coins%5==0)hp=Math.min(3,hp+1);}
+        for(int i=0;i<bugs.length;i++)if((kills&(1<<i))==0&&Math.hypot(x-bx(i),z-bugs[i][1])<.57f&&h<.41f){
+            if(old>.21f&&vy<0){
+                kills|=1<<i;dx=bx(i);dz=bugs[i][1];dust=.42f;vy=3.9f;state=State.JUMP;canopy=0;
+            }else if(safe<=0){safe=2;if(--hp==0){over=true;return;}}
+        }
+        won=keys==3&&distance(goals[3])<.72f&&state==State.GROUND;
     }
 }
