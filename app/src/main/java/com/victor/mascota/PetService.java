@@ -469,7 +469,7 @@ public class PetService extends Service {
         private final float[][] grips=new float[2][3], feet=new float[2][3];
         private final MotionController motion;
         private final PetService owner;
-        float externalAirPose,rim,handLevel,fall,inertia;
+        float externalAirPose,rim,handLevel,fall,inertia,balance;
         private float easeRim(float start,float end){
             float v=Math.max(0,Math.min(1,(rim-start)/(end-start)));
             return v*v*(3-2*v);
@@ -1370,6 +1370,9 @@ public class PetService extends Service {
                 handY=mix(handY,1.52f-.45f*fall+.19f*side*(1-fall),air);
                 elbowY=mix(elbowY,1.29f-.23f*fall,air);
                 handZ+=.27f*motion.landing;handY-=.21f*motion.landing;
+                handX=mix(handX,side*.88f,balance);
+                handY=mix(handY,1.18f+side*.14f*(float)Math.sin(motion.animationClock*8),balance);
+                elbowX=mix(elbowX,side*.61f,balance);
                 float tug=(float)Math.sin(motion.animationClock*3.1f+side*1.1f);
                 handX=mix(handX,side*(.49f+.031f*tug),para);
                 handY=mix(handY,1.47f+.12f*tug,para);handZ=mix(handZ,.10f+.055f*tug+.31f*Math.abs(sin),para);

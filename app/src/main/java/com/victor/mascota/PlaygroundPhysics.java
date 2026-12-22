@@ -338,7 +338,7 @@ final class Forest extends Park {
     boolean action(){
         if(over||won){
             super.action();enemyMask=spent=pack=0;armor=2;boss=5;ammo=8;
-            crest=opened=tree=inside=cave=found=mission=doubled=false;branch=-1;
+            rescued=crest=opened=tree=inside=cave=found=mission=doubled=false;branch=-1;
             shot=spin=slide=shield=notice=roll=0;return true;
         }
         if(inside){inside=false;return true;}
@@ -440,7 +440,14 @@ final class Forest extends Park {
         if(life>hp)event=4;
         if(x>26&&x<28&&h<.14f&&Math.abs(z-7)>1.05f){x=oldX<=27?25.7f:28.3f;z=7;vx=vz=0;cue("Cruza por el puente");}
         if(!mission&&coins>=5&&range(3,7)<1){mission=true;cue("Búho · 5 bellotas de recompensa");}
+        if(crest&&!rescued&&range(40.5f,4)<.95f&&h<1){
+            if((enemyMask&8)!=0){rescued=true;hp=3;ammo=12;cue("Pájaro libre · salud y munición");}
+            else if(notice<=0)cue("Libera al pájaro · vence a la araña");
+        }
+        if(crest&&pulse()>0&&Math.abs(range(45,7)-pulse())<.14f&&h<.25f)hurt();
+        if(over)return;
         if(x>28&&x<40&&Math.abs(z-11)<.45f&&Math.abs(x-logX())<.59f&&h<.45f)hurt();
+        if(over)return;
         for(int i=0;i<5;i++){
             if((enemyMask&(1<<i))!=0||i==4&&!crest)continue;
             float[] f=foes[i];
@@ -462,6 +469,8 @@ final class Forest extends Park {
             if(over)return;
         }
     }
+    boolean rescued;
+    float pulse(){float r=(clock%4)*2.1f;return r<3.6f?r:0;}
     boolean buried(){return Math.sin(clock*2)<-.2;}
     float logX(){return 34+5*(float)Math.sin(clock*1.1);}
 }

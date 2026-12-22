@@ -39,7 +39,7 @@ public class PlaygroundActivity extends Activity {
         getSharedPreferences("forest22",0).edit().putBoolean("mute",muted)
           .putInt("nuts",a.collected).putInt("keys",a.mask).putInt("kills",a.kills).putInt("foes",a.enemyMask)
           .putInt("pack",a.pack).putInt("spent",a.spent).putInt("hp",a.hp).putInt("ammo",a.ammo).putInt("boss",a.boss)
-          .putBoolean("found",a.found).putBoolean("mission",a.mission).putBoolean("crest",a.crest).putBoolean("open",a.opened)
+          .putBoolean("rescued",a.rescued).putBoolean("found",a.found).putBoolean("mission",a.mission).putBoolean("crest",a.crest).putBoolean("open",a.opened)
           .putFloat("x",a.x).putFloat("z",a.z).putInt("branch",a.branch).apply();
     }
     void restore(){
@@ -48,7 +48,7 @@ public class PlaygroundActivity extends Activity {
         a.mask=p.getInt("keys",0);a.keys=Integer.bitCount(a.mask);a.kills=p.getInt("kills",0);a.enemyMask=p.getInt("foes",0);
         a.pack=p.getInt("pack",0);a.spent=p.getInt("spent",0);a.hp=p.getInt("hp",3);a.over=a.hp==0;
         a.ammo=p.getInt("ammo",8);a.boss=p.getInt("boss",5);a.won=a.boss==0;
-        a.found=p.getBoolean("found",false);a.mission=p.getBoolean("mission",false);a.crest=p.getBoolean("crest",false);a.opened=p.getBoolean("open",false);
+        a.rescued=p.getBoolean("rescued",false);a.found=p.getBoolean("found",false);a.mission=p.getBoolean("mission",false);a.crest=p.getBoolean("crest",false);a.opened=p.getBoolean("open",false);
         a.x=p.getFloat("x",5);a.z=p.getFloat("z",4.4f);a.branch=p.getInt("branch",-1);
         if(a.branch>=0){a.x=a.plank(a.branch);a.h=a.altitude(a.branch);}
         cameraX=a.x;cameraZ=a.z;rise=Math.max(0,a.h-1.6f);a.safe=1;
@@ -124,7 +124,7 @@ public class PlaygroundActivity extends Activity {
             if(park.over||park.won)label="Repetir";
             label=park.label(label);
             if(!label.contentEquals(action.getText()))action.setText(label);
-            action.setEnabled(!park.pulling&&(label.equals("Abrir")||park.extra()||park.over||park.won||(world.state!=PlaygroundPhysics.State.JUMP&&world.state!=PlaygroundPhysics.State.CHUTE)));
+            action.setEnabled(!park.pulling);
             if(!text.contentEquals(hint.getText()))hint.setText(text);
             stage.invalidate();stage.postOnAnimation(this);
         }
@@ -300,6 +300,11 @@ public class PlaygroundActivity extends Activity {
                 for(int i=0;i<5;i++){
                     if((a.enemyMask&(1<<i))!=0||i==4&&!a.crest)continue;
                     float x=a.foes[i][0],y=a.foes[i][1]*DEPTH_SCALE;
+                    if(i==4&&a.pulse()>0){
+                        p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.065f);p.setColor(0xffffb137);
+                        float r=a.pulse();c.drawOval(45-r,2.38f-r*.34f,45+r,2.38f+r*.34f,p);
+                        p.setStyle(Paint.Style.FILL);
+                    }
                     oval(c,0xff496a4e,x,y,.43f,.1f);
                     if(i==1&&a.buried())continue;
                     c.save();c.translate(x,y-a.foeH(i)-.29f);
@@ -318,6 +323,14 @@ public class PlaygroundActivity extends Activity {
                     if(i==1)oval(c,0xffffae94,0,.12f,.12f,.09f);
                     c.restore();
                 }
+            }
+            if(a.crest&&!a.rescued){
+                float fx=40.5f,fy=1.05f+.08f*(float)Math.sin(t*5);
+                oval(c,0xff155466,fx,fy,.32f,.27f);
+                oval(c,0xff65d8d1,fx-.04f,fy-.03f,.25f,.2f);
+                oval(c,0xffffbf42,fx+.27f,fy,.14f,.065f);
+                oval(c,0xff202438,fx+.12f,fy-.06f,.045f,.055f);
+                oval(c,0xff37899a,fx-.24f,fy+.11f*(float)Math.sin(t*12),.19f,.12f);
             }
             if(a.shot>0){oval(c,0xff914421,a.sx,a.sz*DEPTH_SCALE-a.sh*.92f,.17f,.14f);oval(c,0xffffd24a,a.sx,a.sz*DEPTH_SCALE-a.sh*.92f,.125f,.1f);}
             for(int i=0;i<20;i++){
@@ -469,7 +482,8 @@ public class PlaygroundActivity extends Activity {
             pose.heading=world.state==PlaygroundPhysics.State.CLIMB?world.heading-rim*.36f:world.heading;
             squirrel.rim=rim;squirrel.inertia=(park.drag-park.vx)*.105f;
             pose.heading+=park.spin*17.4533f;
-            if(park.branch>=0&&Math.abs(park.x-park.plank(park.branch))>.59f)pose.heading+=.18f*(float)Math.sin(world.clock*8);
+            squirrel.balance=park.branch<0?0:Math.min(1,Math.max(0,(Math.abs(park.x-park.plank(park.branch))-.52f)*3));
+            pose.heading+=squirrel.balance*.18f*(float)Math.sin(world.clock*8);
             squirrel.fall=Math.min(1,Math.max(0,(1-world.vy)*.38f));
             squirrel.handLevel=(gy-alt-top)*3.6f/petSize;
             pose.phase=world.phase;pose.gait=world.gait;pose.animationClock=world.clock;
@@ -477,6 +491,11 @@ public class PlaygroundActivity extends Activity {
             pose.activity=world.state==PlaygroundPhysics.State.CHUTE||world.canopy>.001f?MotionController.Activity.PARACHUTE:MotionController.Activity.NONE;
             pose.scene=world.state==PlaygroundPhysics.State.CHUTE?MotionController.Scene.PARACHUTE_DROP:MotionController.Scene.PARACHUTE_LAND;
             pose.parachute=world.canopy;squirrel.externalAirPose=(world.state==PlaygroundPhysics.State.JUMP||world.state==PlaygroundPhysics.State.FREEFALL)?1:0;
+            if(park.spin>0){
+                p.setStyle(Paint.Style.STROKE);p.setColor(0xffffed9b);p.setStrokeWidth(unit()*.065f);
+                c.drawArc(gx-unit(),gy-alt-unit()*.68f,gx+unit(),gy-alt,park.spin*1000,225,false,p);
+                p.setStyle(Paint.Style.FILL);
+            }
             if(park.flash>0||park.shield>0){
                 for(int i=0;i<10;i++){
                     double a=i*.628+world.clock*3;float r=unit()*(park.flash>0?1.5f-park.flash*2:.83f);
@@ -484,7 +503,11 @@ public class PlaygroundActivity extends Activity {
                 }
             }
             c.save();if(park.roll>0)c.rotate(360*park.roll/.48f,gx,gy-alt-unit()*.63f);c.translate(gx-petSize/2f,gy-alt-petSize+dp(1));squirrel.draw(c);c.restore();
-            if((park.pack&2)!=0)oval(c,0xffe73846,gx,gy-alt-unit()*.72f,unit()*.24f,unit()*.07f);
+            if((park.pack&2)!=0){
+                float scarfY=gy-alt-unit()*.72f;
+                for(int i=1;i<8;i++)oval(c,0xffc72b41,gx-i*unit()*.068f*(float)Math.sin(pose.heading),scarfY+i*unit()*.021f+unit()*.04f*(float)Math.sin(i+world.clock*8),unit()*.067f,unit()*.054f);
+                oval(c,0xffec3646,gx,scarfY,unit()*.24f,unit()*.07f);
+            }
         }
     }
 }
