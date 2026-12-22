@@ -9,17 +9,18 @@ import java.util.Random;
 final class MotionController {
     static final float AUTO_SPEED_DP = 35f, MANUAL_SPEED_DP = 90f, JUMP_SECONDS = .70f;
     enum Scene { PAUSE, WALK, CHAIR_IN, SIT_DOWN, SITTING, STAND_UP, CHAIR_OUT,
-                 ROCKET_IN, BOARD, FLY, LAND, DISEMBARK, ROCKET_OUT, MINI_IN, MINI_ACTIVE, MINI_OUT, DOOR_IN, DOOR_APPROACH, DOOR_ENTER, DOOR_TRANSFER, DOOR_REAPPEAR, DOOR_EXIT, DOOR_OUT }
-    enum Activity { NONE, CHAIR, ROCKET, SKATE, BUBBLES, DANCE, TELESCOPE, NAP, PRESENT, ACORN, FISH, UMBRELLA, DRUM, PAINT, KITE, WAVE, BIKE, BALLOON, DOOR, RAIN, SCOOTER }
+                 ROCKET_IN, BOARD, FLY, LAND, DISEMBARK, ROCKET_OUT, MINI_IN, MINI_ACTIVE, MINI_OUT, DOOR_IN, DOOR_APPROACH, DOOR_ENTER, DOOR_TRANSFER, DOOR_REAPPEAR, DOOR_EXIT, DOOR_OUT, CLIMB_APPROACH, CLIMB_PREP, CLIMB_ASCEND, PARACHUTE_DROP, PARACHUTE_LAND }
+    enum Activity { NONE, CHAIR, ROCKET, SKATE, BUBBLES, DANCE, TELESCOPE, NAP, PRESENT, ACORN, FISH, UMBRELLA, DRUM, PAINT, KITE, WAVE, BIKE, BALLOON, DOOR, RAIN, SCOOTER, PARACHUTE }
     final Random random;
-    float x=.5f, y=.55f, heading, phase, gait, lift, landing, animationClock, ridePhase, turnLean;
+    float x=0f, y=.55f, heading, phase, gait, lift, landing, animationClock, ridePhase, turnLean;
     private float travelYaw;
-    float chair, seated, rocket, riding, flame, mini, miniProgress;
+    float chair, seated, rocket, riding, flame, mini, miniProgress, parachute, climbPose, fallVelocity;
+    private float climbSide,climbStartX,climbStartY;
     float doorX,doorY,doorAlpha,doorOpen,petVisible=1;
     private float doorStartX,doorStartY,doorExitX,doorExitY;
     Activity activity=Activity.NONE;
     private Activity lastActivity=Activity.NONE;
-    private final ArrayList<Activity> bag=new ArrayList<>(Arrays.asList(Activity.CHAIR,Activity.ROCKET,Activity.SKATE,Activity.BUBBLES,Activity.DANCE,Activity.TELESCOPE,Activity.NAP,Activity.PRESENT,Activity.ACORN,Activity.FISH,Activity.UMBRELLA,Activity.DRUM,Activity.PAINT,Activity.KITE,Activity.WAVE,Activity.BIKE,Activity.BALLOON,Activity.DOOR,Activity.RAIN,Activity.SCOOTER));
+    private final ArrayList<Activity> bag=new ArrayList<>(Arrays.asList(Activity.CHAIR,Activity.ROCKET,Activity.SKATE,Activity.BUBBLES,Activity.DANCE,Activity.TELESCOPE,Activity.NAP,Activity.PRESENT,Activity.ACORN,Activity.FISH,Activity.UMBRELLA,Activity.DRUM,Activity.PAINT,Activity.KITE,Activity.WAVE,Activity.BIKE,Activity.BALLOON,Activity.DOOR,Activity.RAIN,Activity.SCOOTER,Activity.PARACHUTE));
     private PetBrain.Mood mood=PetBrain.Mood.CURIOSA;
     private Activity favorite=Activity.NONE;
     private int bagIndex;
@@ -29,7 +30,10 @@ final class MotionController {
     Scene scene=Scene.PAUSE;
     private float inputX,inputY,autoX,autoY,jumpTime,sceneTime,sceneLength=1.7f;
     private float flightStartX,flightStartY,flightEndX,flightEndY;
-    private boolean jumping, activityDue;
+    private boolean jumping, activityDue, returningToEdge;
+    private float lastWidth=600,lastHeight=1000,lastDensity=2;
+    private int doorSide;
+    private static final float EDGE_EPS=.00001f;
     MotionController(Random random){this.random=random;}
 
     void setPersonality(PetBrain.Mood mood,Activity favorite){this.mood=mood;this.favorite=favorite;}
@@ -43,7 +47,7 @@ final class MotionController {
 
     private void clearActivity(){
         chair=seated=rocket=riding=flame=mini=miniProgress=doorAlpha=doorOpen=0;
-        petVisible=1;ridePhase=0;
+        petVisible=1;ridePhase=0;parachute=climbPose=fallVelocity=0;
         activity=Activity.NONE;
     }
     void setQuiet(boolean enabled){
@@ -75,17 +79,23 @@ final class MotionController {
         activity=requested;
         if(activity==Activity.CHAIR)enter(Scene.CHAIR_IN,.65f);
         else if(activity==Activity.ROCKET)prepareRocket();
+        else if(activity==Activity.PARACHUTE)prepareClimb();
         else if(activity==Activity.DOOR){
             doorStartX=x;doorStartY=y;
-            doorX=x>.5f?.18f:.82f;
-            doorY=clamp(y+(y>.5f?-.17f:.17f),.12f,.88f);
+            doorSide=nearestSide(lastWidth,lastHeight);
+            boolean atEdge=onEdge();
+            if(doorSide==0||doorSide==2){
+                doorY=doorSide==0?0:1;
+                doorX=atEdge?clamp(x+(x<.5f?.32f:-.32f),.08f,.92f):x;
+            }else{
+                doorX=doorSide==1?1:0;
+                doorY=atEdge?clamp(y+(y<.5f?.32f:-.32f),.08f,.92f):y;
+            }
             enter(Scene.DOOR_IN,.65f);
         }else {
             if(isMiniRide()){
-                rocketDirection=x>.5f?-1:1;
-                flightStartX=x;flightStartY=y;
-                flightEndX=activity==Activity.BALLOON?clamp(x+(rocketDirection*.36f),.08f,.92f):rocketDirection==1?.88f:.12f;
-                flightEndY=activity==Activity.BALLOON?(y>.5f?.14f:.72f):clamp(y+(y>.5f?-.09f:.09f),.1f,.9f);
+                if(activity==Activity.BALLOON)prepareAirRoute();
+                else prepareGroundRoute();
             }
             enter(Scene.MINI_IN,.65f);
         }
@@ -116,24 +126,73 @@ final class MotionController {
         return current+clamp(difference,-maxStep,maxStep);
     }
     private void enter(Scene next,float length){scene=next;sceneTime=0;sceneLength=length;}
-    private void pauseAfterWalk(){activityDue=!quiet;enter(Scene.PAUSE,1.4f+random.nextFloat()*1.1f);}
+    boolean onEdge(){return x<=EDGE_EPS||x>=1-EDGE_EPS||y<=EDGE_EPS||y>=1-EDGE_EPS;}
+    private int nearestSide(float width,float height){
+        float[] d={y*height,(1-x)*width,(1-y)*height,x*width};
+        int best=0;for(int i=1;i<4;i++)if(d[i]<d[best])best=i;return best;
+    }
+    // Clockwise: top rightward, right downward, bottom leftward, left upward.
+    private int clockwiseSide(){
+        if(y<=EDGE_EPS&&x<1-EDGE_EPS)return 0;
+        if(x>=1-EDGE_EPS&&y<1-EDGE_EPS)return 1;
+        if(y>=1-EDGE_EPS&&x>EDGE_EPS)return 2;
+        return 3;
+    }
+    private void pauseAfterWalk(){
+        activityDue=!quiet&&!returningToEdge;
+        returningToEdge=false;
+        enter(Scene.PAUSE,1.4f+random.nextFloat()*1.1f);
+    }
     private void pauseAfterActivity(){activityDue=false;clearActivity();enter(Scene.PAUSE,quiet?3.5f:.8f);}
     private void beginWalk(float width,float height){
-        float targetX=.08f+.84f*random.nextFloat(),targetY=.08f+.84f*random.nextFloat();
-        float vx=(targetX-x)*width,vy=(targetY-y)*height;
-        float length=(float)Math.hypot(vx,vy);
-        if(length<1f){pauseAfterWalk();return;}
-        autoX=vx/length;autoY=vy/length;
-        enter(Scene.WALK,3.8f+2.7f*random.nextFloat());
+        returningToEdge=!onEdge();
+        int side=returningToEdge?nearestSide(width,height):clockwiseSide();
+        autoX=autoY=0;
+        if(returningToEdge){
+            switch(side){case 0:autoY=-1;break;case 1:autoX=1;break;case 2:autoY=1;break;default:autoX=-1;}
+        }else{
+            switch(side){case 0:y=0;autoX=1;break;case 1:x=1;autoY=1;break;case 2:y=1;autoX=-1;break;default:x=0;autoY=-1;}
+        }
+        float length=3.8f+2.7f*random.nextFloat();
+        if(returningToEdge)length=Math.max(length,(autoX!=0?width:height)/(AUTO_SPEED_DP*lastDensity)+1);
+        enter(Scene.WALK,length);
+    }
+    private void prepareGroundRoute(){
+        flightStartX=x;flightStartY=y;
+        flightEndX=x;flightEndY=y;
+        int side=onEdge()?clockwiseSide():nearestSide(lastWidth,lastHeight);
+        if(onEdge()){
+            switch(side){case 0:flightEndX=1;flightEndY=0;break;case 1:flightEndX=1;flightEndY=1;break;case 2:flightEndX=0;flightEndY=1;break;default:flightEndX=0;flightEndY=0;}
+        }else{
+            switch(side){case 0:flightEndY=0;break;case 1:flightEndX=1;break;case 2:flightEndY=1;break;default:flightEndX=0;}
+        }
+        rocketDirection=flightEndX>=x?1:-1;
+    }
+    private void prepareAirRoute(){
+        flightStartX=x;flightStartY=y;
+        flightEndX=x;flightEndY=y;
+        // Airborne adventures may cross the centre, but always land on a side.
+        int side=nearestSide(lastWidth,lastHeight);
+        switch(side){case 0:flightEndY=1;break;case 1:flightEndX=0;break;case 2:flightEndY=0;break;default:flightEndX=1;}
+        rocketDirection=flightEndX>=x?1:-1;
     }
     private void prepareRocket(){
-        rocketDirection=x>.5f?-1:1;
-        flightStartX=x;flightStartY=y;
-        flightEndX=rocketDirection==1?.88f:.12f;
-        flightEndY=y>.52f?.28f:.70f;
+        prepareAirRoute();
         enter(Scene.ROCKET_IN,.7f);
     }
 
+    private void prepareClimb(){
+        climbSide=x<.5f?0:1;climbStartX=x;climbStartY=y;
+        enter(Scene.CLIMB_APPROACH,Math.max(.45f,Math.abs(climbSide-x)*lastWidth/(AUTO_SPEED_DP*lastDensity)+.3f));
+    }
+    private void startAscend(){
+        climbStartY=y;enter(Scene.CLIMB_ASCEND,Math.max(1.3f,Math.min(7f,y*lastHeight/(58*lastDensity)+.4f)));
+    }
+    private void startFall(){
+        x=climbSide;y=0;fallVelocity=0;parachute=0;climbPose=0;
+        enter(Scene.PARACHUTE_DROP,40f);
+    }
+    boolean isClimbing(){return climbPose>.01f;}
     private void autoScene(float dt,float width,float height){
         sceneTime=Math.min(sceneLength,sceneTime+dt);
         float u=sceneLength>0?sceneTime/sceneLength:1;
@@ -178,7 +237,7 @@ final class MotionController {
                 float arc=Math.min(.18f,Math.min(flightStartY,flightEndY)*.65f);
                 y=clamp(flightStartY+(flightEndY-flightStartY)*ease-(float)Math.sin(Math.PI*u)*arc,0,1);
                 flame=Math.min(1,u*7)*Math.min(1,(1-u)*7);
-                if(u>=1){flame=0;enter(Scene.LAND,.65f);}
+                if(u>=1){x=flightEndX;y=flightEndY;flame=0;enter(Scene.LAND,.65f);}
                 break;
             case LAND:
                 if(u>=1)enter(Scene.DISEMBARK,.65f);
@@ -201,8 +260,8 @@ final class MotionController {
                 miniProgress=u;
                 if(isMiniRide()){
                     x=flightStartX+(flightEndX-flightStartX)*ease;
-                    y=clamp(flightStartY+(flightEndY-flightStartY)*ease+
-                        (float)Math.sin(u*Math.PI*2)*.025f,0,1);
+                    y=flightStartY+(flightEndY-flightStartY)*ease;
+                    if(u>=1){x=flightEndX;y=flightEndY;}
                 }
                 if(u>=1)enter(Scene.MINI_OUT,.7f);
                 break;
@@ -229,11 +288,15 @@ final class MotionController {
             case DOOR_TRANSFER:
                 doorAlpha=1-ease;
                 if(u>=1){
-                    doorAlpha=0;doorOpen=0;doorX=doorX>.5f?.17f:.83f;
-                    doorY=doorY>.5f?.20f:.78f;
+                    doorAlpha=0;doorOpen=0;
+                    if(doorSide==0||doorSide==2){
+                        doorY=doorSide==0?1:0;doorX=doorX>.5f?.22f:.78f;
+                        doorExitX=clamp(doorX+(doorX>.5f?-.16f:.16f),0,1);doorExitY=doorY;
+                    }else{
+                        doorX=doorSide==1?0:1;doorY=doorY>.5f?.22f:.78f;
+                        doorExitX=doorX;doorExitY=clamp(doorY+(doorY>.5f?-.16f:.16f),0,1);
+                    }
                     x=doorX;y=doorY;
-                    doorExitX=clamp(doorX+(doorX>.5f?-.16f:.16f),0,1);
-                    doorExitY=clamp(doorY+.035f,0,1);
                     enter(Scene.DOOR_REAPPEAR,.7f);
                 }
                 break;
@@ -249,6 +312,38 @@ final class MotionController {
                 break;
             case DOOR_OUT:
                 doorOpen=1-ease;doorAlpha=1-ease;
+                if(u>=1)pauseAfterActivity();
+                break;
+            case CLIMB_APPROACH:
+                x=climbStartX+(climbSide-climbStartX)*ease;
+                if(u>=1){
+                    x=climbSide;
+                    if(y<.3f){climbStartY=y;enter(Scene.CLIMB_PREP,3.8f);}
+                    else startAscend();
+                }
+                break;
+            case CLIMB_PREP:
+                y=climbStartY+(.65f-climbStartY)*ease;
+                climbPose+=(1-climbPose)*Math.min(1,dt*7);
+                if(u>=1)startAscend();
+                break;
+            case CLIMB_ASCEND:
+                y=climbStartY*(1-ease);
+                climbPose+=(1-climbPose)*Math.min(1,dt*7);
+                if(u>=1)startFall();
+                break;
+            case PARACHUTE_DROP:
+                // Free fall followed by canopy inflation and quadratic-like
+                // terminal-speed drag; collision at the bottom, no bounce.
+                parachute=smooth((sceneTime-.24f)/.58f);
+                float gravity=520f;
+                float terminal=86f;
+                fallVelocity=Math.max(0,fallVelocity+(gravity-parachute*gravity*fallVelocity*fallVelocity/(terminal*terminal))*dt);
+                y=Math.min(1,y+fallVelocity*dt*lastDensity/height);
+                if(y>=1){y=1;fallVelocity=0;landing=1;enter(Scene.PARACHUTE_LAND,.85f);}
+                break;
+            case PARACHUTE_LAND:
+                parachute=1-ease;
                 if(u>=1)pauseAfterActivity();
                 break;
         }
@@ -273,12 +368,13 @@ final class MotionController {
         return .19f*(float)Math.pow(Math.sin(Math.PI*t),1.25);
     }
     void tick(float elapsed,float width,float height,float density){
-        tick(elapsed,width,height,density,178*density/3.6f);
+        tick(elapsed,width,height,density,248*density/3.6f);
     }
     void tick(float elapsed,float width,float height,float density,float modelScale){
         float dt=clamp(elapsed,0,.05f);
         animationClock=(animationClock+dt)%300f;
         width=Math.max(1,width);height=Math.max(1,height);
+        lastWidth=width;lastHeight=height;lastDensity=Math.max(.1f,density);
         float oldX=x,oldY=y;
         if(!manual)autoScene(dt,width,height);
         float rideX=(x-oldX)*width,rideY=(y-oldY)*height;
@@ -293,19 +389,27 @@ final class MotionController {
         float predicted=wantsMove?angleTowards(heading,wantedYaw,dt*10.5f):heading;
         float alignment=wantsMove?(float)Math.cos(wantedYaw-predicted):0;
         float advance=wantsMove?smooth((alignment-.22f)/.78f):0;
+        if(!manual&&scene==Scene.WALK&&autoY<0&&(x<=EDGE_EPS||x>=1-EDGE_EPS)&&!returningToEdge)advance=1;
         float nextX=clamp(x+vx*speed*advance*dt/width,0,1),nextY=clamp(y+vy*speed*advance*dt/height,0,1);
         float actualX=(nextX-x)*width,actualY=(nextY-y)*height;
         x=nextX;y=nextY;
         boolean moving=Math.hypot(actualX,actualY)>.02;
         if(!manual&&scene==Scene.WALK&&(sceneTime>=sceneLength||
-                (vx<0&&x<=0)||(vx>0&&x>=1)||(vy<0&&y<=0)||(vy>0&&y>=1)))pauseAfterWalk();
+                (vx<0&&x<=0)||(vx>0&&x>=1)||(vy<0&&y<=0)||(vy>0&&y>=1))){
+            // An uphill wall climb ends with a parachute adventure, except in quiet mode.
+            if(!quiet&&!returningToEdge&&vy<0&&y<=EDGE_EPS&&(x<=EDGE_EPS||x>=1-EDGE_EPS)){
+                clearActivity();activity=Activity.PARACHUTE;climbSide=x<=EDGE_EPS?0:1;startFall();
+            }else pauseAfterWalk();
+        }
         float target=wantsMove?wantedYaw:0;
         // The entire vehicle and rider share this single, continuous yaw. It is
         // predicted through boarding, follows real velocity in motion, and holds
         // its last value through landing/dismounting instead of snapping.
         boolean travelling=(activity==Activity.ROCKET&&rocket>0)||
             (isMiniRide()&&mini>0);
-        boolean doorWalking=scene==Scene.DOOR_APPROACH||scene==Scene.DOOR_EXIT;
+        boolean doorWalking=scene==Scene.DOOR_APPROACH||scene==Scene.DOOR_EXIT||scene==Scene.CLIMB_APPROACH||scene==Scene.CLIMB_PREP||scene==Scene.CLIMB_ASCEND;
+        boolean upWall=!manual&&scene==Scene.WALK&&autoY<0&&onEdge()&&(x<=EDGE_EPS||x>=1-EDGE_EPS)&&!returningToEdge;
+        if(activity!=Activity.PARACHUTE)climbPose+=( (upWall?1:0)-climbPose)*Math.min(1,dt*8);
         if(travelling){
             if(scene==Scene.ROCKET_IN||scene==Scene.BOARD||scene==Scene.MINI_IN)
                 travelYaw=(float)Math.atan2((flightEndX-flightStartX)*width,(flightEndY-flightStartY)*height);
@@ -317,6 +421,9 @@ final class MotionController {
             target=travelYaw;
         }
         if(doorWalking&&Math.hypot(rideX,rideY)>.012)target=(float)Math.atan2(rideX,rideY);
+        if(upWall||scene==Scene.CLIMB_ASCEND||scene==Scene.CLIMB_PREP)
+            target=(x<.5f?-1:1)*(float)Math.PI/2;
+        if(scene==Scene.PARACHUTE_DROP||scene==Scene.PARACHUTE_LAND)target=0;
         if(activity==Activity.CHAIR&&chair>.02f)target=(float)Math.PI/2f;
         if(activity==Activity.DANCE&&mini>0)target=(float)Math.sin(miniProgress*Math.PI*6)*.45f*mini;
         if(activity==Activity.TELESCOPE&&mini>0)target=.38f*mini;

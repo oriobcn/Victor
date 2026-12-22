@@ -63,7 +63,7 @@ public class PetService extends Service {
         wm = getSystemService(WindowManager.class);
         power = getSystemService(PowerManager.class);
         prefs=getSharedPreferences("mascota",MODE_PRIVATE);
-        size=dp(prefs.getInt("size",178));
+        size=fitSize(safeBounds());
         loadBrain();
         motion.setQuiet(prefs.getBoolean("quiet",false));
         try {
@@ -135,6 +135,13 @@ public class PetService extends Service {
         return b;
     }
 
+    static int preferredSizeDp(SharedPreferences prefs){
+        if(prefs.contains("size_v09"))return prefs.getInt("size_v09",248);
+        int old=prefs.getInt("size",178);return old==140?188:old==210?288:248;
+    }
+    private int fitSize(Rect b){
+        return Math.max(dp(90),Math.min(dp(preferredSizeDp(prefs)),Math.min(b.width(),b.height())-dp(32)));
+    }
     private Rect safeBounds() {
         if (Build.VERSION.SDK_INT >= 30) {
             WindowMetrics metrics = wm.getCurrentWindowMetrics();
@@ -371,10 +378,10 @@ public class PetService extends Service {
                     lastPrefsCheck=now;
                     motion.setQuiet(prefs.getBoolean("quiet",false));
                     refreshOpacity();
-                    int preferred=dp(prefs.getInt("size",178));
-                    if(preferred!=size){size=preferred;petParams.width=petParams.height=size;}
                 }
                 Rect b = safeBounds();
+                int preferred=fitSize(b);
+                if(preferred!=size){size=preferred;petParams.width=petParams.height=size;}
                 if (!lastBounds.equals(b)) placeControls(b);
                 final int aw = Math.max(1, b.width() - size);
                 final int ah = Math.max(1, b.height() - size);
@@ -481,7 +488,7 @@ public class PetService extends Service {
         private static final int OUTLINE = 0xff713714;
         final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.DITHER_FLAG);
         final ArrayList<Part> parts = new ArrayList<>();
-        private float sin, cos, scale, ox, oy, sway, bob, breath, lean;
+        private float sin, cos, scale, ox, oy, sway, bob, breath, lean, edgeShiftX, edgeShiftY;
         PetView() { super(PetService.this); }
         final class Part {
             float x,y,z, r,ry, ex,ey,ez;
@@ -600,7 +607,49 @@ public class PetService extends Service {
         private float worldY(float x,float y,float z){
             float d=depth(x,z),s=scale*(1+d*.08f);return oy-y*s+d*s*.22f;
         }
+        private final class DrawUnit{
+            final float z;final Runnable render;
+            DrawUnit(float z,Runnable render){this.z=z;this.render=render;}
+        }
+        private final ArrayList<DrawUnit> drawUnits=new ArrayList<>();
+        private boolean queueVehicle;
+        private float vehicleOpacity=1;
+        private float orderDepth(float x,float y,float z){return depth(x,z)+y*.055f;}
+        private void vehicleUnit(Canvas c,float z,Runnable render){
+            final int alpha=Math.round(255*vehicleOpacity);
+            if(alpha<=0)return;
+            drawUnits.add(new DrawUnit(z,()->{
+                if(alpha==255){render.run();return;}
+                int layer=c.saveLayerAlpha(0,0,getWidth(),getHeight(),alpha);
+                render.run();c.restoreToCount(layer);
+            }));
+        }
+        private void renderRider(Canvas c,boolean rocket){
+            drawUnits.clear();queueVehicle=true;vehicleOpacity=rocket?motion.rocket:motion.mini;
+            if(rocket){rocketCraft(c);rocketSeatFront(c);}
+            else if(motion.activity==MotionController.Activity.BIKE)bicycle(c);
+            else deck(c,motion.activity==MotionController.Activity.SCOOTER);
+            queueVehicle=false;
+            drawUnits.add(new DrawUnit(orderDepth(0,1.3f,-.85f),()->drawTail(c)));
+            for(Part part:parts){
+                float y=part.capsule?(part.y+part.ey)*.5f:part.y;
+                float z=depth(part)+y*.055f;
+                drawUnits.add(new DrawUnit(z,()->drawPart(c,part)));
+            }
+            drawUnits.sort(Comparator.comparingDouble(unit->unit.z));
+            for(DrawUnit unit:drawUnits)unit.render.run();
+            drawUnits.clear();
+        }
+        private void dot3(Canvas c,int color,float x,float y,float z,float r){
+            if(queueVehicle){vehicleUnit(c,orderDepth(x,y,z),()->dot3(c,color,x,y,z,r));return;}
+            vp.setShader(null);vp.setStyle(Paint.Style.FILL);vp.setColor(color);
+            c.drawCircle(worldX(x,z),worldY(x,y,z),scale*r,vp);
+        }
         private void poly3(Canvas c,int color,float... pts){
+            if(queueVehicle){
+                float z=0;for(int i=0;i<pts.length;i+=3)z+=orderDepth(pts[i],pts[i+1],pts[i+2]);
+                vehicleUnit(c,z/(pts.length/3),()->poly3(c,color,pts));return;
+            }
             vpath.reset();
             for(int i=0;i<pts.length;i+=3){
                 float xx=worldX(pts[i],pts[i+2]),yy=worldY(pts[i],pts[i+1],pts[i+2]);
@@ -609,16 +658,19 @@ public class PetService extends Service {
             vpath.close();vp.setShader(null);vp.setStyle(Paint.Style.FILL);vp.setColor(color);c.drawPath(vpath,vp);
         }
         private void line3(Canvas c,int color,float thickness,float x1,float y1,float z1,float x2,float y2,float z2){
+            if(queueVehicle){vehicleUnit(c,(orderDepth(x1,y1,z1)+orderDepth(x2,y2,z2))*.5f,()->line3(c,color,thickness,x1,y1,z1,x2,y2,z2));return;}
             vp.setShader(null);vp.setStyle(Paint.Style.STROKE);vp.setStrokeWidth(thickness*scale);
             vp.setStrokeCap(Paint.Cap.ROUND);vp.setColor(color);
             c.drawLine(worldX(x1,z1),worldY(x1,y1,z1),worldX(x2,z2),worldY(x2,y2,z2),vp);
             vp.setStyle(Paint.Style.FILL);
         }
         private void tube3(Canvas c,int color,float thickness,float x1,float y1,float z1,float x2,float y2,float z2){
+            if(queueVehicle){vehicleUnit(c,(orderDepth(x1,y1,z1)+orderDepth(x2,y2,z2))*.5f,()->tube3(c,color,thickness,x1,y1,z1,x2,y2,z2));return;}
             line3(c,0xff343241,thickness+.035f,x1,y1,z1,x2,y2,z2);
             line3(c,color,thickness,x1,y1,z1,x2,y2,z2);
         }
         private void wheel(Canvas c,float x,float y,float z,float r,float angle){
+            if(queueVehicle){vehicleUnit(c,orderDepth(x,y,z),()->wheel(c,x,y,z,r,angle));return;}
             vpath.reset();
             for(int i=0;i<=28;i++){
                 double a=i*Math.PI*2/28;
@@ -654,7 +706,7 @@ public class PetService extends Service {
         }
         private void rocketCraft(Canvas c){
             if(motion.rocket<=.001f)return;
-            int layer=c.saveLayerAlpha(0,0,getWidth(),getHeight(),Math.round(255*motion.rocket));
+            int layer=queueVehicle?-1:c.saveLayerAlpha(0,0,getWidth(),getHeight(),Math.round(255*motion.rocket));
             if(motion.flame>0){
                 float len=.75f*motion.flame;
                 poly3(c,0xffff732e,-.15f,.34f,-.97f,0,.37f,-.98f-len,.15f,.34f,-.97f);
@@ -669,6 +721,8 @@ public class PetService extends Service {
             for(int i=0;i<zz.length-1;i++)for(int j=0;j<12;j++){
                 double a=j*Math.PI/6,b=(j+1)*Math.PI/6;
                 float ca=(float)Math.cos(a),sa=(float)Math.sin(a),cb=(float)Math.cos(b),sb=(float)Math.sin(b);
+                // Remove the top of the centre ring to leave a real open cockpit.
+                if(i==2&&sa>.40f&&sb>.40f)continue;
                 int base=i>=4?0xffeb5360:i==0?0xff7c7b87:0xfff9dfad;
                 float shade=.04f+.16f*(float)Math.sin((a+b)*.5);
                 mesh.add(new Face(tint(base,shade),rr[i]*ca,.36f+rr[i]*sa,zz[i],
@@ -679,21 +733,22 @@ public class PetService extends Service {
             horizontalDisc(c,0xff7c4437,.69f,0,-.03f,.30f,.40f);
             horizontalDisc(c,0xff26394c,.70f,0,-.03f,.255f,.34f);
             horizontalDisc(c,0xff4a6371,.704f,0,-.11f,.19f,.24f);
+            poly3(c,0xff45616c,-.24f,.45f,-.32f,.24f,.45f,-.32f,.21f,.91f,-.39f,-.21f,.91f,-.39f);
             // Instrument panel at the front of the open cockpit, shared body yaw.
             poly3(c,0xff326271,-.21f,.70f,.30f,.21f,.70f,.30f,.17f,.80f,.37f,-.17f,.80f,.37f);
-            vp.setColor(0xff6be2d7);c.drawCircle(worldX(0,.35f),worldY(0,.77f,.35f),scale*.063f,vp);
-            c.restoreToCount(layer);
+            dot3(c,0xff6be2d7,0,.77f,.35f,.063f);
+            if(layer!=-1)c.restoreToCount(layer);
         }
         private void rocketSeatFront(Canvas c){
             if(motion.rocket<=.001f||motion.riding<=.001f)return;
-            int layer=c.saveLayerAlpha(0,0,getWidth(),getHeight(),Math.round(255*motion.rocket*motion.riding));
+            int layer=queueVehicle?-1:c.saveLayerAlpha(0,0,getWidth(),getHeight(),Math.round(255*motion.rocket*motion.riding));
             ArrayList<Face> rim=new ArrayList<>();
             for(int i=0;i<16;i++){
                 double a=i*Math.PI/8,b=(i+1)*Math.PI/8;
                 float xa=.31f*(float)Math.cos(a),za=.41f*(float)Math.sin(a)-.03f,xb=.31f*(float)Math.cos(b),zb=.41f*(float)Math.sin(b)-.03f;
                 rim.add(new Face(0xffffd6a0,xa,.45f,za,xb,.45f,zb,xb,.69f,zb,xa,.69f,za));
             }
-            faces(c,rim,true);c.restoreToCount(layer);
+            faces(c,rim,!queueVehicle);if(layer!=-1)c.restoreToCount(layer);
         }
         private void deck(Canvas c,boolean scooter){
             float r=scooter?.20f:.29f;
@@ -706,7 +761,8 @@ public class PetService extends Service {
             }
             if(scooter){
                 tube3(c,0xff304c64,.075f,0,.21f,.68f,0,1.12f,.58f);
-                tube3(c,0xff33485a,.065f,-.27f,1.13f,.58f,.27f,1.13f,.58f);
+                tube3(c,0xff33485a,.065f,-.27f,1.13f,.58f,0,1.13f,.58f);
+                tube3(c,0xff33485a,.065f,0,1.13f,.58f,.27f,1.13f,.58f);
                 tube3(c,0xfff8a858,.085f,-.27f,1.13f,.58f,-.19f,1.13f,.58f);
                 tube3(c,0xfff8a858,.085f,.19f,1.13f,.58f,.27f,1.13f,.58f);
             }
@@ -723,7 +779,8 @@ public class PetService extends Service {
             tube3(c,0xff435f75,.064f,0,.97f,.49f,0,.34f,.72f);
             tube3(c,0xff633f41,.13f,0,.98f,-.38f,0,.98f,.02f);
             tube3(c,0xff435f75,.056f,0,.97f,.49f,0,1.18f,.61f);
-            tube3(c,0xff435f75,.056f,-.29f,1.18f,.61f,.29f,1.18f,.61f);
+            tube3(c,0xff435f75,.056f,-.29f,1.18f,.61f,0,1.18f,.61f);
+            tube3(c,0xff435f75,.056f,0,1.18f,.61f,.29f,1.18f,.61f);
             for(int side:new int[]{-1,1}){
                 float a=motion.ridePhase*1.35f+(side==1?0:(float)Math.PI);
                 float py=.40f+(float)Math.sin(a)*.18f,pz=.04f+(float)Math.cos(a)*.18f;
@@ -965,6 +1022,47 @@ public class PetService extends Service {
             }
             c.restoreToCount(layer);
         }
+        private void drawParachute(Canvas c,boolean front){
+            float opened=motion.parachute;
+            if(opened<=.001f)return;
+            float span=scale*(.27f+opened*.99f);
+            float top=oy-scale*(2.45f+.32f*opened);
+            float bottom=top+scale*(.18f+.36f*opened);
+            float drift=(float)Math.sin(motion.animationClock*1.9f)*scale*.09f*opened;
+            float cx=ox+drift;
+            if(!front){
+                paint.setShader(null);paint.setStyle(Paint.Style.FILL);
+                Path canopy=new Path();canopy.moveTo(cx-span,bottom);
+                canopy.cubicTo(cx-span*.94f,top-scale*.20f,cx+span*.94f,top-scale*.20f,cx+span,bottom);
+                for(int i=5;i>=0;i--){
+                    float l=cx-span+2*span*i/6f;
+                    canopy.quadTo(l+span/6f,bottom-scale*.11f,l,bottom);
+                }
+                canopy.close();
+                paint.setShader(new LinearGradient(cx,top,cx,bottom,0xffffda8b,0xffe9594e,Shader.TileMode.CLAMP));
+                c.drawPath(canopy,paint);paint.setShader(null);
+                int save=c.save();c.clipPath(canopy);
+                for(int i=0;i<6;i++){
+                    if(i%2==0){
+                        paint.setColor(0xfffcebc1);
+                        Path stripe=new Path();float a=cx-span+2*span*i/6f,b=cx-span+2*span*(i+1)/6f;
+                        stripe.moveTo(cx,top-scale*.19f);stripe.lineTo(b,bottom+scale*.1f);stripe.lineTo(a,bottom+scale*.1f);stripe.close();c.drawPath(stripe,paint);
+                    }
+                }
+                c.restoreToCount(save);
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,dp(1)));paint.setColor(0xff79443c);c.drawPath(canopy,paint);
+                paint.setStyle(Paint.Style.FILL);
+            }else{
+                paint.setStrokeWidth(Math.max(1,dp(1.05f)));paint.setColor(0xff695447);
+                for(int sign:new int[]{-1,1}){
+                    float hx=sx(sign*.49f,.10f),hy=sy(sign*.49f,1.47f,.10f);
+                    c.drawLine(cx+sign*span,bottom,hx,hy,paint);
+                    c.drawLine(cx+sign*span*.42f,bottom-scale*.035f,hx,hy,paint);
+                    c.drawLine(hx,hy,sx(sign*.26f,.13f),sy(sign*.26f,.78f,.13f),paint);
+                }
+                paint.setShader(null);paint.setStyle(Paint.Style.FILL);
+            }
+        }
         private void drawSpeech(Canvas c){
             if(prefs==null||!prefs.getBoolean("bubblespeech",true)||SystemClock.uptimeMillis()>speechUntil||speech.isEmpty())return;
             Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -1022,9 +1120,21 @@ public class PetService extends Service {
             float dance=dancing?(float)Math.sin(motion.miniProgress*Math.PI*8)*motion.mini:0;
             sway=dance*scale*.10f;
             sin=(float)Math.sin(motion.heading);cos=(float)Math.cos(motion.heading);
+            // Put the silhouette closer to the edge of its transparent square.
+            // Props retain their full margins; soften transitions into activities.
+            float free=!motion.manual&&motion.activity==MotionController.Activity.NONE&&motion.lift<.001f?1:0;
+            float sideWeight=Math.max(0,1-(1-motion.x)*6)-Math.max(0,1-motion.x*6);
+            float targetX=sideWeight*Math.max(.19f*Math.abs(cos)*free,.26f*motion.climbPose);
+            float targetY=(Math.max(0,1-(1-motion.y)*6)*.075f-Math.max(0,1-motion.y*6)*.15f)*Math.max(free,motion.climbPose);
+            edgeShiftX+=(targetX-edgeShiftX)*.12f;edgeShiftY+=(targetY-edgeShiftY)*.12f;
+            ox+=edgeShiftX*getWidth();oy+=edgeShiftY*getHeight();
             parts.clear();
             float jumpPose=Math.min(1,motion.lift/.70f);
             float ride=motion.riding,seat=motion.seated;
+            float climb=motion.climbPose;
+            float para=motion.activity==MotionController.Activity.PARACHUTE&&
+                (motion.scene==MotionController.Scene.PARACHUTE_DROP||motion.scene==MotionController.Scene.PARACHUTE_LAND)?
+                Math.max(motion.parachute,motion.scene==MotionController.Scene.PARACHUTE_DROP?.5f:0):0;
             boolean bike=motion.activity==MotionController.Activity.BIKE;
             boolean scooter=motion.activity==MotionController.Activity.SCOOTER;
             boolean skate=motion.activity==MotionController.Activity.SKATE;
@@ -1070,6 +1180,11 @@ public class PetService extends Service {
                     ky=mix(ky,.54f,ride);kz=mix(kz,.34f,ride);
                     if(rocket){hy=mix(hy,.59f,ride);hz=mix(hz,-.08f,ride);}
                 }
+                float reach=(float)Math.sin(a);
+                fy=mix(fy,.22f+.24f*Math.max(0,reach),climb);
+                fz=mix(fz,.43f,climb);ky=mix(ky,.48f+.12f*Math.max(0,reach),climb);kz=mix(kz,.36f,climb);
+                fy=mix(fy,.19f+.05f*side,para);fz=mix(fz,.22f,para);
+                ky=mix(ky,.46f,para);kz=mix(kz,.35f,para);
                 limb(hx,hy,hz,kx,ky,kz,.145f,FUR);
                 limb(kx,ky,kz,fx,fy,fz,.112f,0xffc15b29);
                 ball(fx,fy,fz+.055f,.151f,.087f,DARK_FUR);
@@ -1085,7 +1200,7 @@ public class PetService extends Service {
                 handY=mix(handY,.97f,seat);handZ=mix(handZ,.39f,seat);
                 if(bike||scooter){
                     handX=mix(handX,side*(bike?.29f:.27f),ride);
-                    handY=mix(handY,bike?.93f:1.01f,ride);handZ=mix(handZ,bike?.61f:.58f,ride);
+                    handY=mix(handY,bike?.93f:1.01f,ride);handZ=mix(handZ,bike?.615f:.585f,ride);
                     elbowX=mix(elbowX,side*.39f,ride);elbowY=mix(elbowY,1.04f,ride);elbowZ=mix(elbowZ,.26f,ride);
                 }else if(skate){
                     handX=mix(handX,side*.73f,ride);handY=mix(handY,1.09f,ride);
@@ -1095,6 +1210,10 @@ public class PetService extends Service {
                     handY=mix(handY,rocket?.93f:.74f,ride);handZ=mix(handZ,rocket?.36f:.37f,ride);
                     elbowX=mix(elbowX,side*.37f,ride);elbowZ=mix(elbowZ,.12f,ride);
                 }
+                handX=mix(handX,side*.28f,climb);handY=mix(handY,1.48f-.36f*reach,climb);
+                handZ=mix(handZ,.60f,climb);elbowY=mix(elbowY,1.25f-.17f*reach,climb);elbowZ=mix(elbowZ,.32f,climb);
+                handX=mix(handX,side*.49f,para);handY=mix(handY,1.47f,para);handZ=mix(handZ,.10f,para);
+                elbowX=mix(elbowX,side*.53f,para);elbowY=mix(elbowY,1.19f,para);
                 limb(ax,ay,az,elbowX,elbowY,elbowZ,.119f,FUR);
                 limb(elbowX,elbowY,elbowZ,handX,handY,handZ,.091f,0xffe67735);
                 ball(handX,handY,handZ,.119f,.115f,DARK_FUR);
@@ -1139,13 +1258,17 @@ public class PetService extends Service {
                 paint.setColor(0x4a0b111d);c.drawOval(ox-scale*.55f*shadowScale,oy,ox+scale*.55f*shadowScale,oy+scale*.10f,paint);
             }
             chairBack(c);
-            rocketCraft(c);
-            miniProps(c,false);
-            if(cos>=-.12f)drawTail(c);
-            parts.sort(Comparator.comparingDouble(this::depth));
-            for(Part part:parts) drawPart(c,part);
-            if(cos<-.12f)drawTail(c);
-            chairFront(c);rocketSeatFront(c);miniProps(c,true);
+            boolean depthRide=(rocket&&motion.rocket>.001f)||((bike||scooter||skate)&&motion.mini>.001f);
+            if(depthRide)renderRider(c,rocket);
+            else{
+                miniProps(c,false);drawParachute(c,false);
+                if(cos>=-.12f)drawTail(c);
+                parts.sort(Comparator.comparingDouble(this::depth));
+                for(Part part:parts)drawPart(c,part);
+                if(cos<-.12f)drawTail(c);
+                miniProps(c,true);drawParachute(c,true);
+            }
+            chairFront(c);
             drawSpeech(c);
             paint.setShader(null);
         }

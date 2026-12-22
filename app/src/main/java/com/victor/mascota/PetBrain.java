@@ -55,7 +55,7 @@ final class PetBrain {
             case BUBBLES:return "las pompas";case DANCE:return "bailar";case TELESCOPE:return "las estrellas";
             case NAP:return "la siesta";case PRESENT:return "los regalos";case ACORN:return "las bellotas";
             case FISH:return "pescar";case UMBRELLA:return "el paraguas";case DRUM:return "el tambor";
-            case PAINT:return "pintar";case KITE:return "la cometa";case WAVE:return "saludar";case BIKE:return "la bicicleta";case BALLOON:return "el globo";case DOOR:return "la puerta viajera";case RAIN:return "la nubecita";case SCOOTER:return "el patinete";
+            case PAINT:return "pintar";case KITE:return "la cometa";case WAVE:return "saludar";case BIKE:return "la bicicleta";case BALLOON:return "el globo";case DOOR:return "la puerta viajera";case RAIN:return "la nubecita";case SCOOTER:return "el patinete";case PARACHUTE:return "trepar y saltar en paracaídas";
             default:return "pasear";
         }
     }
@@ -66,7 +66,7 @@ final class PetBrain {
             case ACORN:return "¡Mi bellota!";case BUBBLES:return "¡Pompas!";case DANCE:return "¡A bailar!";
             case FISH:return "¡Pica, pica!";case KITE:return "¡Vuela!";case PAINT:return "¡Arte ardilluno!";
             case CHAIR:return "¡Qué calma!";case WAVE:return "¡Holaaa!";case DRUM:return "¡Tachán!";
-            case BIKE:return "¡Pedaleo!";case BALLOON:return "¡Qué vistas!";case DOOR:return "¡Hasta la próxima puerta!";case RAIN:return "¡Menuda nube!";case SCOOTER:return "¡Patinete!";case TELESCOPE:return "¡Una estrella!";case UMBRELLA:return "¡Bajo la lluvia!";case PRESENT:return "¡Una sorpresa!";
+            case BIKE:return "¡Pedaleo!";case BALLOON:return "¡Qué vistas!";case DOOR:return "¡Hasta la próxima puerta!";case RAIN:return "¡Menuda nube!";case SCOOTER:return "¡Patinete!";case PARACHUTE:return "¡A las alturas!";case TELESCOPE:return "¡Una estrella!";case UMBRELLA:return "¡Bajo la lluvia!";case PRESENT:return "¡Una sorpresa!";
             default:return "¡Vamos!";
         }
     }
@@ -86,6 +86,7 @@ final class PetBrain {
         if(has(s,"automatico","modo automatico","suelta","pasea","camina"))
             return new Reply(Action.AUTO,Activity.NONE,"¡Voy a pasear!");
         if(has(s,"control","joystick"))return new Reply(Action.CONTROL,Activity.NONE,"¡Tú mandas!");
+        if(has(s,"paracaidas","trepa","trepar","escalada","escalar","sube por el borde"))return activity(Activity.PARACHUTE);
         if(has(s,"salta","salto","saltar"))return new Reply(Action.JUMP,Activity.NONE,"¡Hop!");
         if(has(s,"sorprendeme","sorpresa","algo nuevo","haz algo"))return new Reply(Action.SURPRISE,Activity.NONE,"¡Allá voy!");
         if(has(s,"como estas","estado de animo","como te sientes"))return reply("Estoy "+moodText()+".");

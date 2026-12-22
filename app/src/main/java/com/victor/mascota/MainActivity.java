@@ -35,11 +35,11 @@ public class MainActivity extends Activity {
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(dp(20),dp(26),dp(20),dp(26));l.setBackgroundColor(0xff182230);
         l.addView(text("Mascota Viva",28,0xffffdca5));
-        TextView desc=text("Una pequeña ardilla curiosa con 20 aventuras, recuerdos de tus órdenes y estados de ánimo. Puedes hablarle o dejarla explorar.",16,0xffe6edf7);
+        TextView desc=text("Una pequeña ardilla curiosa con 21 aventuras, recuerdos de tus órdenes y estados de ánimo. Puedes hablarle o dejarla explorar.",16,0xffe6edf7);
         desc.setPadding(0,dp(9),0,dp(14));l.addView(desc);
         stats=text("",13,0xffabdcd6);stats.setPadding(0,0,0,dp(12));l.addView(stats);
         EditText command=new EditText(this);command.setSingleLine(true);command.setTextColor(Color.WHITE);
-        command.setHintTextColor(0xffb7c6d9);command.setHint("Ej.: saluda, bicicleta, puerta, duerme");command.setTextSize(15);
+        command.setHintTextColor(0xffb7c6d9);command.setHint("Ej.: saluda, bicicleta, paracaídas, puerta");command.setTextSize(15);
         command.setFilters(new InputFilter[]{new InputFilter.LengthFilter(160)});
         l.addView(command);
         Button send=new Button(this);send.setText("Enviar orden");l.addView(send);
@@ -52,12 +52,12 @@ public class MainActivity extends Activity {
         l.addView(text("Tamaño de la ardilla",14,0xffe6edf7));
         Spinner size=new Spinner(this);
         String[] names={"Compacta","Grande","Gigante"};
-        int[] values={140,178,210};
+        int[] values={188,248,288};
         ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,names);
         size.setAdapter(adapter);
-        int current=prefs.getInt("size",178);size.setSelection(current==140?0:current==210?2:1);
+        int current=PetService.preferredSizeDp(prefs);size.setSelection(current==188?0:current==288?2:1);
         size.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
-            @Override public void onItemSelected(AdapterView<?> parent,android.view.View item,int pos,long id){prefs.edit().putInt("size",values[pos]).apply();}
+            @Override public void onItemSelected(AdapterView<?> parent,android.view.View item,int pos,long id){prefs.edit().putInt("size_v09",values[pos]).apply();}
             @Override public void onNothingSelected(AdapterView<?> parent){}
         });
         l.addView(size);

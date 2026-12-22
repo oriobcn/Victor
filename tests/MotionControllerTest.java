@@ -29,9 +29,9 @@ public final class MotionControllerTest {
         check(Math.hypot(m.x-sx,m.y-sy)>.02, "autonomous walk");
         boolean pause=false, sat=false, flew=false;
         EnumSet<MotionController.Activity> seen=EnumSet.noneOf(MotionController.Activity.class);
-        float flightFirstX=0;
+        float flightFirstX=0,flightFirstY=0;
         boolean flightStarted=false;
-        for(int i=0;i<33000;i++){
+        for(int i=0;i<55000;i++){
             m.tick(.02f,600,1100,2);
             check(m.lift==0,"autonomous jump or rebound");
             check(m.x>=0&&m.x<=1&&m.y>=0&&m.y<=1,"screen bounds");
@@ -41,11 +41,11 @@ public final class MotionControllerTest {
             if(m.scene==MotionController.Scene.FLY){
                 check(sat,"chair must precede rocket");
                 check(m.rocket==1 && m.riding==1,"rocket is mounted");
-                if(!flightStarted){flightFirstX=m.x;flightStarted=true;}
-                if(Math.abs(m.x-flightFirstX)>.09f)flew=true;
+                if(!flightStarted){flightFirstX=m.x;flightFirstY=m.y;flightStarted=true;}
+                if(Math.hypot(m.x-flightFirstX,m.y-flightFirstY)>.09f)flew=true;
             }
         }
-        check(pause,"pause and look forward");check(sat && flew && seen.size()==20,"all twenty activities occur");
+        check(pause,"pause and look forward");check(sat && flew && seen.size()==21,"all twenty-one activities occur");
         m.setQuiet(true);tick(m,1500);check(m.activity==MotionController.Activity.NONE,"quiet only walks");
         m.surprise();tick(m,40);check(m.activity!=MotionController.Activity.NONE,"surprise works in quiet mode");m.setQuiet(false);
         m.setManual(true);check(m.chair==0&&m.rocket==0&&m.seated==0&&m.riding==0&&m.mini==0,"manual cancels props");
@@ -74,12 +74,40 @@ public final class MotionControllerTest {
         MotionController burst=new MotionController(new Random(17));
         EnumSet<MotionController.Activity> batch=EnumSet.noneOf(MotionController.Activity.class);
         MotionController.Activity previous=MotionController.Activity.NONE;
-        for(int i=0;i<60;i++){
+        for(int i=0;i<63;i++){
             burst.surprise();
             check(burst.activity!=previous,"no immediate repeated scene");
             check(batch.add(burst.activity),"no repeats within activity bag");
             previous=burst.activity;
-            if((i+1)%20==0){check(batch.size()==20,"all twenty activities in bag");batch.clear();}
+            if((i+1)%21==0){check(batch.size()==21,"all twenty-one activities in bag");batch.clear();}
+        }
+        MotionController edges=new MotionController(new Random(25));
+        edges.setQuiet(true);
+        boolean top=false,bottom=false,left=false,right=false,vertical=false,horizontal=false;
+        for(int i=0;i<18000;i++){
+            float ex=edges.x,ey=edges.y;tick(edges,1);
+            check(edges.onEdge(),"walk stays at perimeter");
+            float dx=Math.abs(ex-edges.x),dy=Math.abs(ey-edges.y);
+            check(dx<1e-6f||dy<1e-6f,"orthogonal-only walk");
+            top|=edges.y==0;bottom|=edges.y==1;left|=edges.x==0;right|=edges.x==1;
+            horizontal|=dx>1e-6f;vertical|=dy>1e-6f;
+        }
+        check(top&&bottom&&left&&right&&horizontal&&vertical,"all four edges covered");
+        for(float side:new float[]{0,1}){
+            MotionController climb=new MotionController(new Random(33));climb.x=side;climb.y=.8f;
+            climb.requestActivity(MotionController.Activity.PARACHUTE);
+            boolean climbed=false,opened=false,landed=false,accelerated=false;float prevV=0;
+            for(int i=0;i<1800;i++){
+                tick(climb,1);check(climb.x>=0&&climb.x<=1&&climb.y>=0&&climb.y<=1,"climb/fall screen collision");
+                if(climb.scene==MotionController.Scene.CLIMB_ASCEND&&climb.y<.5f)climbed=true;
+                if(climb.scene==MotionController.Scene.PARACHUTE_DROP){
+                    if(climb.fallVelocity>prevV+.01f&&climb.parachute==0)accelerated=true;
+                    if(climb.parachute>.95f)opened=true;
+                    prevV=climb.fallVelocity;
+                }
+                if(climb.scene==MotionController.Scene.PARACHUTE_LAND){check(climb.y==1&&climb.fallVelocity==0,"floor stops fall");landed=true;}
+            }
+            check(climbed&&opened&&accelerated&&landed,"climb, gravity, chute, landing on both sides");
         }
         PetBrain brain=new PetBrain(new Random(5));
         check(brain.interpret("Por favor, monta en bicicleta").activity==MotionController.Activity.BIKE,"Spanish bicycle command");
@@ -98,18 +126,18 @@ public final class MotionControllerTest {
         }
         check(hidden&&secondDoor&&exited,"door disappears and mascot exits elsewhere");
         MotionController bike=new MotionController(new Random(9));
-        bike.x=.2f;bike.requestActivity(MotionController.Activity.BIKE);
+        bike.x=.2f;bike.y=0;bike.requestActivity(MotionController.Activity.BIKE);
         tick(bike,100);check(Math.sin(bike.heading)>.4,"bike faces travel direction");
         check(bike.ridePhase>0,"pedals rotate with distance");
         check(brain.interpret("monta en patinete").activity==MotionController.Activity.SCOOTER,"scooter command distinct from skateboard");
         for(MotionController.Activity vehicle:new MotionController.Activity[]{MotionController.Activity.BIKE,MotionController.Activity.SKATE,MotionController.Activity.SCOOTER,MotionController.Activity.BALLOON,MotionController.Activity.ROCKET}){
             MotionController rider=new MotionController(new Random(5));
-            rider.x=.8f;rider.requestActivity(vehicle);
+            rider.x=(vehicle==MotionController.Activity.BALLOON||vehicle==MotionController.Activity.ROCKET)?1f:.8f;rider.y=(vehicle==MotionController.Activity.BALLOON||vehicle==MotionController.Activity.ROCKET)?.55f:1f;rider.requestActivity(vehicle);
             tick(rider,120);
             check(Math.sin(rider.heading)<-.25f,"whole rider follows vehicle turning left "+vehicle);
             check(rider.ridePhase>0,"rotation tracks travel "+vehicle);
         }
         bike.setManual(true);check(bike.petVisible==1&&bike.doorAlpha==0,"manual restores visibility");
-        System.out.println("PASS: walking, camera pause, all twenty activities, rocket flight, quiet/surprise, manual joystick and single jump without rebound");
+        System.out.println("PASS: 21 activities, four-edge orthogonal patrol, both-side climb, gravity, canopy drag, floor collision, vehicle yaw, manual joystick and jump without rebound");
     }
 }
