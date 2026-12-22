@@ -417,7 +417,7 @@ final class MotionController {
         if(doorWalking&&Math.hypot(rideX,rideY)>.012)target=(float)Math.atan2(rideX,rideY);
         if(scene==Scene.CLIMB_ASCEND||scene==Scene.CLIMB_PREP)
             target=(x<.5f?-1:1)*(float)Math.PI/2;
-        if(scene==Scene.PARACHUTE_DROP||scene==Scene.PARACHUTE_LAND)target=0;
+        if(scene==Scene.PARACHUTE_DROP||scene==Scene.PARACHUTE_LAND)target=(climbSide<.5f?1:-1)*1.5707963f;
         if(activity==Activity.CHAIR&&chair>.02f)target=(float)Math.PI/2f;
         if(activity==Activity.DANCE&&mini>0)target=(float)Math.sin(miniProgress*Math.PI*6)*.45f*mini;
         if(activity==Activity.TELESCOPE&&mini>0)target=.38f*mini;

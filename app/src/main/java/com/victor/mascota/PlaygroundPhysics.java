@@ -13,7 +13,7 @@ class PlaygroundPhysics {
     private static float clamp(float v,float a,float b){return Math.max(a,Math.min(b,v));}
     private static float approach(float a,float b,float step){return a+clamp(b-a,-step,step);}
     private static float smooth(float t){t=clamp(t,0,1);return t*t*(3-2*t);}
-    private static float turn(float a,float b,float dt){return a+clamp((float)Math.atan2(Math.sin(b-a),Math.cos(b-a)),-dt*9,dt*9);}
+    static float turn(float a,float b,float dt){return a+clamp((float)Math.atan2(Math.sin(b-a),Math.cos(b-a)),-dt*9,dt*9);}
     void input(float x,float z){float n=(float)Math.hypot(x,z);inputX=n>1?x/n:x;inputZ=n>1?z/n:z;}
     boolean nearWall(){return x>=WALL_LEFT-RADIUS*.25f&&x<=WALL_RIGHT+RADIUS*.25f&&z<=WALL_FRONT+RADIUS+.12f;}
     boolean action(){
@@ -73,9 +73,8 @@ class PlaygroundPhysics {
         gait=approach(gait,targetGait,dt*8);
         if(move>.0001f){
             phase=(phase+move*7.8f)%6.2831855f;
-            if(state!=State.CHUTE&&state!=State.FREEFALL)heading=turn(heading,(float)Math.atan2((x-ox),(z-oz)),dt);
-            else heading=turn(heading,0,dt);
-        }else if(state==State.CHUTE||state==State.FREEFALL)heading=turn(heading,0,dt);
+            heading=turn(heading,(float)Math.atan2(x-ox,z-oz),dt);
+        }
     }
 }
 
@@ -142,7 +141,9 @@ final class Trail extends PlaygroundPhysics {
         }
         float dist=Math.abs(x-old);
         gait=state==State.GROUND&&dist>.0001f?1:0;phase+=dist*5;
-        if(state==State.CHUTE)heading=0;
-        else if(dist>.0001f)heading=x>old?1.5708f:-1.5708f;
+        if(dist>.0001f){
+            float target=x>old?1.5708f:-1.5708f;
+            heading=state==State.CHUTE||state==State.FREEFALL?turn(heading,target,dt*1.9f):target;
+        }
     }
 }

@@ -1161,13 +1161,16 @@ public class PetService extends Service {
                 c.restoreToCount(save);
                 paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,dp(1)));paint.setColor(0xff79443c);c.drawPath(canopy,paint);
                 paint.setStyle(Paint.Style.FILL);
-            }else{
+            }
+            {
                 paint.setStrokeWidth(Math.max(1,dp(1.05f)));paint.setColor(0xff695447);
                 for(int sign:new int[]{-1,1}){
                     float[] grip=grips[sign<0?0:1];
+                    if(front!=(depth(grip[0],grip[2])>=0))continue;
+                    float anchor=sign*(cos<0?-1:1);
                     float hx=partX(grip[0],grip[1],grip[2]),hy=sy(grip[0],grip[1],grip[2]);
-                    c.drawLine(cx+sign*span,bottom,hx,hy,paint);
-                    c.drawLine(cx+sign*span*.42f,bottom-scale*.035f,hx,hy,paint);
+                    c.drawLine(cx+anchor*span,bottom,hx,hy,paint);
+                    c.drawLine(cx+anchor*span*.42f,bottom-scale*.035f,hx,hy,paint);
                     c.drawLine(hx,hy,sx(sign*.26f,.13f),sy(sign*.26f,.78f,.13f),paint);
                 }
                 paint.setShader(null);paint.setStyle(Paint.Style.FILL);
@@ -1343,7 +1346,7 @@ public class PetService extends Service {
                 handZ=mix(handZ,.60f,climb);elbowY=mix(elbowY,1.25f-.17f*reach,climb);elbowZ=mix(elbowZ,.32f,climb);
                 float tug=(float)Math.sin(motion.animationClock*3.1f+side*1.1f);
                 handX=mix(handX,side*(.49f+.031f*tug),para);
-                handY=mix(handY,1.47f+.12f*tug,para);handZ=mix(handZ,.10f+.055f*tug,para);
+                handY=mix(handY,1.47f+.12f*tug,para);handZ=mix(handZ,.10f+.055f*tug+.31f*Math.abs(sin),para);
                 elbowX=mix(elbowX,side*(.53f+.04f*tug),para);elbowY=mix(elbowY,1.19f+.07f*tug,para);
                 if(dancing){
                     float beat=(float)Math.sin(motion.miniProgress*Math.PI*12+side*Math.PI*.5f);

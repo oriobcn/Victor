@@ -39,6 +39,15 @@ public final class PlaygroundPhysicsTest {
             tick(t,38);
         }
         t.input(-1,0);tick(t,85);t.action();tick(t,8);check(t.state==PlaygroundPhysics.State.CLIMB&&t.face==-1,"reverse grab");
+        for(PlaygroundPhysics pilot:new PlaygroundPhysics[]{new Trail(),new PlaygroundPhysics()}){
+            pilot.x=3;pilot.z=3;pilot.h=4;pilot.state=PlaygroundPhysics.State.FREEFALL;
+            pilot.input(1,0);tick(pilot,10);pilot.action();tick(pilot,12);
+            check(Math.sin(pilot.heading)>.98,"glide right");
+            pilot.input(-1,0);tick(pilot,35);
+            check(pilot.state==PlaygroundPhysics.State.CHUTE&&Math.sin(pilot.heading)<-.98,"glide left");
+            pilot.input(0,0);tick(pilot,25);float yaw=pilot.heading;tick(pilot,5);
+            check(pilot.heading==yaw&&Math.sin(yaw)<-.98,"hold last heading");
+        }
         System.out.println("PASS: four-way movement, acceleration, wall collision, climb, controlled parachute, gravity, jump and landing");
     }
 }
