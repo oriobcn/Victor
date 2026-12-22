@@ -63,7 +63,9 @@ public class MainActivity extends Activity {
         Button p=new Button(this);p.setText("Permitir superposición");l.addView(p);
         p.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:"+getPackageName()))));
         Button start=new Button(this);start.setText("Iniciar mascota");l.addView(start);start.setOnClickListener(v->startMascot(null));
-        Button stage=new Button(this);stage.setText("Jugar en el escenario");l.addView(stage);
+        Button trail=new Button(this);trail.setText("Jugar · Sendero lateral");l.addView(trail);
+        trail.setOnClickListener(v->{stopService(new Intent(this,PetService.class));startActivity(new Intent(this,PlaygroundActivity.class).putExtra("trail",true));});
+        Button stage=new Button(this);stage.setText("Jugar · Parque en cuatro direcciones");l.addView(stage);
         stage.setOnClickListener(v->{stopService(new Intent(this,PetService.class));startActivity(new Intent(this,PlaygroundActivity.class));});
         Button end=new Button(this);end.setText("Detener mascota");l.addView(end);end.setOnClickListener(v->stopService(new Intent(this,PetService.class)));
         TextView privacy=text("Cerebro local, sin conexión. No lee mensajes ni toca tus iconos. La voz solo funciona con una voz instalada que no requiera red.",13,0xffadbed1);

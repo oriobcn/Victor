@@ -29,6 +29,16 @@ public final class PlaygroundPhysicsTest {
         for(int i=0;i<100;i++){tick(p,1);check(p.canopy==0&&p.h>=0,"closed canopy fall");}
         check(p.state==PlaygroundPhysics.State.GROUND,"land without opening");
         p.x=1;p.z=3;p.input(-1,0);tick(p,500);check(p.x==PlaygroundPhysics.RADIUS&&p.vx==0,"left world collision");
+        Trail t=new Trail();
+        t.input(1,0);for(float[] wall:Trail.walls){
+            tick(t,120);check(t.state==PlaygroundPhysics.State.GROUND&&Math.abs(t.x-wall[0]+Trail.HALF)<.001f,"blocked on foot");
+            t.action();tick(t,12);check(t.state==PlaygroundPhysics.State.CLIMB,"grab on jump");
+            float hold=t.h;t.input(0,0);tick(t,100);check(t.h==hold,"hold");
+            t.input(0,-1);tick(t,110);check(t.summit(),"top");
+            t.input(1,0);t.action();tick(t,45);check(t.x>wall[1],"cross");
+            tick(t,38);
+        }
+        t.input(-1,0);tick(t,85);t.action();tick(t,8);check(t.state==PlaygroundPhysics.State.CLIMB&&t.face==-1,"reverse grab");
         System.out.println("PASS: four-way movement, acceleration, wall collision, climb, controlled parachute, gravity, jump and landing");
     }
 }

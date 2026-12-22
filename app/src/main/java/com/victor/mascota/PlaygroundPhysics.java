@@ -2,7 +2,7 @@ package com.victor.mascota;
 
 /** World coordinates: x (left/right), z (depth), h (height in metres-like units).
  *  The desktop patrol uses a separate floor; this playground has a true 2D floor. */
-final class PlaygroundPhysics {
+class PlaygroundPhysics {
     static final float WIDTH=10, DEPTH=6, RADIUS=.46f;
     static final float WALL_LEFT=2.15f,WALL_RIGHT=7.85f,WALL_FRONT=.85f,WALL_HEIGHT=2.35f;
     static final float GRAVITY=9.8f, JUMP_SPEED=3.45f;
@@ -76,5 +76,73 @@ final class PlaygroundPhysics {
             if(state!=State.CHUTE&&state!=State.FREEFALL)heading=turn(heading,(float)Math.atan2((x-ox),(z-oz)),dt);
             else heading=turn(heading,0,dt);
         }else if(state==State.CHUTE||state==State.FREEFALL)heading=turn(heading,0,dt);
+    }
+}
+
+final class Trail extends PlaygroundPhysics {
+    static final float END=34, HALF=.33f;
+    static final float[][] walls={{5,6.6f,2.25f},{11,13,3.35f},{17,18.6f,2.65f},{22,24,3.7f},{28,30,3}};
+    int grip=-1,face=1;
+    Trail(){x=1.6f;heading=1.5708f;}
+    float floor(float px){
+        for(float[] w:walls)if(px>w[0]-HALF&&px<w[1]+HALF)return w[2];
+        return 0;
+    }
+    boolean summit(){return grip>=0&&h>=walls[grip][2];}
+    @Override boolean action(){
+        if(state==State.GROUND){
+            state=h>0?State.FREEFALL:State.JUMP;vy=5.5f;airTime=canopy=landing=0;return true;
+        }
+        if(state==State.CLIMB){
+            int dir=summit()&&inputX*face>=-.1f?face:-face;
+            vx=dir*4.6f;vy=5.5f;grip=-1;state=State.FREEFALL;airTime=canopy=0;return true;
+        }
+        if(state==State.FREEFALL){state=State.CHUTE;airTime=0;return true;}
+        return false;
+    }
+    @Override void tick(float elapsed){
+        float dt=Math.min(.05f,Math.max(0,elapsed));clock+=dt;landing=Math.max(0,landing-dt*5);
+        if(state==State.CLIMB){
+            float old=h;
+            if(Math.abs(inputZ)>.18f)h=Math.max(0,Math.min(walls[grip][2],h-inputZ*dt*2.15f));
+            gait=old==h?0:1;phase+=Math.abs(h-old)*7;
+            if(h==0&&inputZ>0){state=State.GROUND;grip=-1;gait=0;}
+            return;
+        }
+        float old=x;
+        boolean ground=state==State.GROUND;
+        float goal=inputX*(state==State.CHUTE?3.3f:4.6f);
+        float step=dt*(ground?32:state==State.CHUTE?10:Math.abs(inputX)<.1f?2:11);
+        vx+=Math.max(-step,Math.min(step,goal-vx));
+        float nx=Math.max(.85f,Math.min(END-.85f,x+vx*dt));
+        if(!ground){
+            airTime+=dt;
+            if(state==State.CHUTE){
+                canopy=Math.min(1,airTime*5);
+                float rate=canopy*8;
+                vy=(vy-13*dt)/(1+rate*dt);
+                h+=vy*dt;
+            }else{h+=vy*dt-6.5f*dt*dt;vy-=13*dt;}
+        }
+        for(int i=0;i<walls.length;i++){
+            float[] w=walls[i];float l=w[0]-HALF,r=w[1]+HALF;
+            if(h>=w[2]||nx<=l||nx>=r)continue;
+            if(x>l&&x<r)continue;
+            face=x<=l?1:-1;nx=face==1?l:r;vx=0;
+            if(state==State.JUMP&&h>0){
+                grip=i;x=nx;state=State.CLIMB;vy=gait=0;heading=face*1.5708f;return;
+            }
+        }
+        x=nx;
+        float base=floor(x);
+        if(ground&&h>base){state=State.FREEFALL;vy=airTime=0;}
+        if(h<=base&&vy<=0){
+            if(!ground)landing=1;
+            h=base;vy=canopy=0;state=State.GROUND;
+        }
+        float dist=Math.abs(x-old);
+        gait=state==State.GROUND&&dist>.0001f?1:0;phase+=dist*5;
+        if(state==State.CHUTE)heading=0;
+        else if(dist>.0001f)heading=x>old?1.5708f:-1.5708f;
     }
 }
