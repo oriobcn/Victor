@@ -1,8 +1,8 @@
-# Mascota Viva 1.1
+# Mascota Viva 1.2
 
 Ardilla flotante Android, 21 actividades autónomas: silla de perfil, cohete con asiento, monopatín, patinete, pompas, baile, telescopio, siesta, regalo, bellota, pesca, paraguas, tambor, pintura, cometa, saludo, bicicleta, globo aerostático, puerta viajera y nube de lluvia y trepada con paracaídas.
 
-- Escenario independiente: suelo en cuatro direcciones, pared escalable, salto, paracaídas dirigible, colisiones y gravedad. Se abre desde Jugar en el escenario.
+- Escenario independiente: suelo en cuatro direcciones, pared escalable, salto, paracaídas dirigible, colisiones y gravedad. Pulsa Trepar, mueve el joystick, suelta para parar, pulsa Lanzarse y después Abrir. Se abre desde Jugar en el escenario.
 - Paseo exclusivamente horizontal en el límite inferior del área útil; aceleración, frenado, colisiones y gravedad. Joystick horizontal y salto físico.
 - Trepa como actividad especial; caída con gravedad, balanceo, brazos y piernas animados, frenado de paracaídas y aterrizaje sin rebote.
 - Vehículos y personaje se componen por profundidad y orientación compartida.

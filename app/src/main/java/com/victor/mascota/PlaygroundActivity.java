@@ -23,13 +23,16 @@ public class PlaygroundActivity extends Activity {
             long now=android.os.SystemClock.uptimeMillis();
             float dt=Math.min(.05f,(now-lastFrame)/1000f);lastFrame=now;
             world.tick(dt);
-            String label=world.state==PlaygroundPhysics.State.CLIMB?"Trepando":world.state==PlaygroundPhysics.State.CHUTE?"Volando":
-                world.state==PlaygroundPhysics.State.JUMP?"Saltando":world.nearWall()?"Trepar":"Saltar";
+            String label,text;
+            switch(world.state){
+                case CLIMB:label="Lanzarse";text=world.h>=PlaygroundPhysics.WALL_HEIGHT?"En la cima · Baja o lánzate":"Mueve el joystick o suelta para parar";break;
+                case FREEFALL:label="Abrir";text="Pulsa Abrir para desplegar el paracaídas";break;
+                case CHUTE:label="Planeando";text="Dirige el vuelo con el joystick";break;
+                case JUMP:label="Saltando";text="Dirige el salto con el joystick";break;
+                default:label=world.nearWall()?"Trepar":"Saltar";text=world.nearWall()?"Pulsa Trepar para agarrarte":"Acércate a la pared para trepar";
+            }
             if(!label.contentEquals(action.getText()))action.setText(label);
-            action.setEnabled(world.state==PlaygroundPhysics.State.GROUND);
-            String text=world.state==PlaygroundPhysics.State.CLIMB?"¡Hasta arriba!":
-                world.state==PlaygroundPhysics.State.CHUTE?"Planea con el joystick":
-                world.nearWall()?"Pulsa arriba o Trepar":"Explora · Acércate a la pared";
+            action.setEnabled(world.state!=PlaygroundPhysics.State.JUMP&&world.state!=PlaygroundPhysics.State.CHUTE);
             if(!text.contentEquals(hint.getText()))hint.setText(text);
             stage.invalidate();stage.postOnAnimation(this);
         }
@@ -44,8 +47,8 @@ public class PlaygroundActivity extends Activity {
         root.addView(back,bp);back.setOnClickListener(v->finish());
         hint=new TextView(this);hint.setTextSize(13);hint.setTextColor(0xff284f4b);hint.setGravity(Gravity.CENTER);
         GradientDrawable hbg=new GradientDrawable();hbg.setColor(0xf5fff9e8);hbg.setCornerRadius(dp(18));hint.setBackground(hbg);
-        FrameLayout.LayoutParams hp=new FrameLayout.LayoutParams(dp(240),dp(42),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
-        hp.topMargin=dp(70);root.addView(hint,hp);
+        FrameLayout.LayoutParams hp=new FrameLayout.LayoutParams(dp(264),dp(46),Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+        hp.topMargin=getResources().getDisplayMetrics().widthPixels>getResources().getDisplayMetrics().heightPixels?dp(12):dp(70);root.addView(hint,hp);
         stick=new Stick(this);
         FrameLayout.LayoutParams sp=new FrameLayout.LayoutParams(dp(128),dp(128),Gravity.BOTTOM|Gravity.LEFT);
         sp.setMargins(dp(16),0,0,dp(22));root.addView(stick,sp);
@@ -157,7 +160,7 @@ public class PlaygroundActivity extends Activity {
             pose.landing=world.landing;pose.climbPose=world.state==PlaygroundPhysics.State.CLIMB?1:0;
             pose.activity=world.state==PlaygroundPhysics.State.CHUTE||world.canopy>.001f?MotionController.Activity.PARACHUTE:MotionController.Activity.NONE;
             pose.scene=world.state==PlaygroundPhysics.State.CHUTE?MotionController.Scene.PARACHUTE_DROP:MotionController.Scene.PARACHUTE_LAND;
-            pose.parachute=world.canopy;squirrel.externalAirPose=world.state==PlaygroundPhysics.State.JUMP?.74f:0;
+            pose.parachute=world.canopy;squirrel.externalAirPose=(world.state==PlaygroundPhysics.State.JUMP||world.state==PlaygroundPhysics.State.FREEFALL)?.74f:0;
             c.save();c.translate(gx-petSize/2f,gy-alt-petSize+dp(1));squirrel.draw(c);c.restore();
         }
     }

@@ -12,15 +12,22 @@ public final class PlaygroundPhysicsTest {
         p.input(0,0);tick(p,35);check(p.action(),"ground jump");check(!p.action(),"no double jump");
         tick(p,15);check(p.h>.35f,"jump apex");tick(p,100);check(p.state==PlaygroundPhysics.State.GROUND&&p.h==0,"floor collision");
         p.x=5;p.z=3;p.vx=p.vz=0;p.input(0,-1);
-        boolean climb=false,chute=false,open=false,land=false;
-        for(int i=0;i<800;i++){
-            p.tick(.02f);
-            check(p.x>=PlaygroundPhysics.RADIUS&&p.x<=PlaygroundPhysics.WIDTH-PlaygroundPhysics.RADIUS&&p.z>=PlaygroundPhysics.RADIUS&&p.z<=PlaygroundPhysics.DEPTH-PlaygroundPhysics.RADIUS&&p.h>=0,"world bounds");
-            if(p.state==PlaygroundPhysics.State.CLIMB)climb=true;
-            if(p.state==PlaygroundPhysics.State.CHUTE){chute=true;p.input(.4f,.35f);if(p.canopy>.9f)open=true;}
-            if(chute&&p.state==PlaygroundPhysics.State.GROUND){land=true;break;}
-        }
-        check(climb&&chute&&open&&land,"climb wall, auto launch, deploy and land");
+        tick(p,100);check(p.nearWall()&&p.state==PlaygroundPhysics.State.GROUND,"no auto climb");
+        p.input(0,0);check(p.action(),"grab");tick(p,100);check(p.h==0,"wait at base");
+        p.input(0,-1);tick(p,40);float mid=p.h;p.input(0,0);tick(p,200);
+        check(p.h==mid&&mid>0&&mid<PlaygroundPhysics.WALL_HEIGHT,"hold halfway");
+        p.input(0,1);tick(p,12);check(p.h<mid,"descend");
+        p.input(1,0);tick(p,30);check(p.x>5,"traverse");
+        p.input(0,-1);tick(p,200);p.input(0,0);tick(p,300);
+        check(p.h==PlaygroundPhysics.WALL_HEIGHT&&p.state==PlaygroundPhysics.State.CLIMB,"wait on summit");
+        check(p.action(),"launch");tick(p,24);
+        check(p.state==PlaygroundPhysics.State.FREEFALL&&p.canopy==0,"no auto chute");
+        check(p.action(),"deploy");p.input(-1,1);tick(p,20);
+        check(p.canopy>.99f&&p.vy<0&&p.x<5.9f,"open and steer");
+        tick(p,300);check(p.state==PlaygroundPhysics.State.GROUND&&p.h==0,"land");
+        p.x=5;p.z=1.31f;p.input(0,0);p.action();p.input(0,-1);tick(p,120);p.input(0,0);p.action();
+        for(int i=0;i<100;i++){tick(p,1);check(p.canopy==0&&p.h>=0,"closed canopy fall");}
+        check(p.state==PlaygroundPhysics.State.GROUND,"land without opening");
         p.x=1;p.z=3;p.input(-1,0);tick(p,500);check(p.x==PlaygroundPhysics.RADIUS&&p.vx==0,"left world collision");
         System.out.println("PASS: four-way movement, acceleration, wall collision, climb, controlled parachute, gravity, jump and landing");
     }
