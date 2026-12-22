@@ -295,7 +295,7 @@ class Park extends PlaygroundPhysics {
         }
         for(int i=0;i<3;i++)if((mask&(1<<i))==0&&distance(goals[i])<.68f&&Math.abs(h-goals[i][2])<.38f){mask|=1<<i;keys++;}
         for(int i=0;i<nuts.length;i++)if((collected&(1<<i))==0&&distance(nuts[i])<.53f&&h<.8f){collected|=1<<i;coins++;if(coins%5==0)hp=Math.min(3,hp+1);}
-        for(int i=0;i<bugs.length;i++)if((kills&(1<<i))==0&&Math.hypot(x-bx(i),z-bugs[i][1])<.57f&&h<.41f){
+        if(!(this instanceof Forest))for(int i=0;i<bugs.length;i++)if((kills&(1<<i))==0&&Math.hypot(x-bx(i),z-bugs[i][1])<.57f&&h<.41f){
             if(old>.21f&&vy<0){
                 kills|=1<<i;dx=bx(i);dz=bugs[i][1];dust=.42f;vy=3.9f;state=State.JUMP;canopy=0;
             }else if(safe<=0){safe=2;if(--hp==0){over=true;return;}}
@@ -327,7 +327,7 @@ final class Forest extends Park {
         shortTap=false;
         if(!action()&&state==State.JUMP&&vy<0&&h<.52f)buffer=.13f;
     }
-    float pace(){return slide>0?5.3f:Math.hypot(inputX,inputZ)>.85?4.25f:2.55f;}
+    float pace(){return tumble>0?5.7f:duck>.3f?1.12f:slide>0?5.3f:Math.hypot(inputX,inputZ)>.85?4.25f:2.55f;}
     float range(float a,float b){return (float)Math.hypot(a-x,b-z);}
     float plank(int i){return limbs[i][0]+(i==2?.48f*(float)Math.sin(clock*1.6f):0);}
     float altitude(int i){return limbs[i][2]+(i==2?.18f*(float)Math.sin(clock*2):0);}
@@ -341,10 +341,72 @@ final class Forest extends Park {
         if(money()<cost){cue("Te faltan bellotas");return;}
         spent+=cost;pack|=item;cue(item==1?"Doble salto desbloqueado":"Pañuelo equipado");
     }
+    static final int COUNT=11;
+    final int[] health={4,4,4,4,4,4,4,4,5,4,5};
+    final float[] pushX=new float[COUNT],pushZ=new float[COUNT],lift=new float[COUNT],up=new float[COUNT],recoil=new float[COUNT];
+    float blade,chain,freeze,sparks,hitX,hitZ,hitH,duck,tumble,dodgeCooldown,runPhase,foot=1.57f,walkAngle=1.57f;
+    boolean low,queued;
+    int struck,combo;
+    int maxLife(int i){return i==8||i==10?5:4;}
+    int life(int i){return i==10?boss:health[i];}
+    float mobX(int i){return (i<6?bx(i):foes[i-6][0])+pushX[i];}
+    float mobZ(int i){return (i<6?bugs[i][1]:foes[i-6][1])+pushZ[i];}
+    float mobY(int i){return (i<6?0:foeH(i-6))+lift[i];}
+    boolean gone(int i){return i<6?(kills&(1<<i))!=0:(enemyMask&(1<<(i-6)))!=0||i==10&&!crest||i==7&&buried();}
+    void crouch(boolean on){
+        low=on;
+        if(on&&state==State.GROUND&&!inside&&!over&&!won&&spin==0&&dodgeCooldown==0&&Math.hypot(inputX,inputZ)>.3f){
+            tumble=.42f;dodgeCooldown=.76f;safe=Math.max(safe,.34f);event=3;
+        }
+    }
     void attack(){
-        if(over||won||tree||state==State.CLIMB||inside||spin>0)return;
-        spin=.36f;event=3;
-        if(state==State.GROUND&&Math.hypot(vx,vz)>3)slide=.24f;
+        if(over||won||tree||state==State.CLIMB||inside||tumble>0)return;
+        if(spin>0){if(spin<.18f)queued=true;return;}
+        blade=Math.hypot(inputX,inputZ)>.2f?(float)Math.atan2(inputX,inputZ):heading;
+        combo=chain>0?(combo+1)%3:0;chain=.82f;spin=.42f;struck=0;event=3;
+    }
+    boolean active(){return spin<=.30f&&spin>.145f;}
+    void contacts(float old,float t){
+        for(int i=0;i<COUNT;i++){
+            recoil[i]=Math.max(0,recoil[i]-t);
+            float decay=(float)Math.exp(-t*4);
+            pushX[i]*=decay;pushZ[i]*=decay;
+            up[i]-=GRAVITY*t;lift[i]+=up[i]*t;
+            if(lift[i]<0){lift[i]=0;up[i]=0;}
+            if(gone(i)||recoil[i]>0)continue;
+            float ax=mobX(i),az=mobZ(i),ay=mobY(i),ex=ax-x,ez=az-z;
+            float dist=(float)Math.hypot(ex,ez);
+            float reach=i==10?.83f:.56f;
+            boolean body=dist<reach&&Math.abs(h-ay)<(duck>.6f?.27f:.49f);
+            boolean stomp=body&&vy<0&&old>ay+.26f;
+            float front=ex*(float)Math.sin(blade)+ez*(float)Math.cos(blade);
+            float side=ex*(float)Math.cos(blade)-ez*(float)Math.sin(blade);
+            boolean slash=active()&&(struck&(1<<i))==0&&front>-.16f&&front<(combo==2?1.58f:1.35f)&&Math.abs(side)<.73f&&Math.abs(h-ay)<.91f;
+            boolean bolt=shot>0&&Math.hypot(sx-ax,sz-az)<reach&&Math.abs(sh-ay-.32f)<.55f;
+            if(slash||stomp||bolt){
+                if(slash)struck|=1<<i;
+                if(bolt)shot=0;
+                if(stomp){vy=4.4f;state=State.JUMP;branch=-1;canopy=0;}
+                sparks=.19f;hitX=ax;hitZ=az;hitH=ay+.38f;
+                freeze=slash?.045f:.025f;event=4;
+                float kick=i==10?.18f:combo==2?.61f:.38f;
+                pushX[i]+=kick*ex/Math.max(.1f,dist);pushZ[i]+=kick*ez/Math.max(.1f,dist);
+                up[i]=i==10?.9f:1.8f;recoil[i]=.21f;
+                if(i==10){beat=.2f;boss--;health[i]=boss;}else health[i]--;
+                if(life(i)<=0){
+                    puff(ax,az);
+                    if(i<6)kills|=1<<i;else enemyMask|=1<<(i-6);
+                    if(i==10)won=true;
+                }
+            }else if(body&&tumble<=0){
+                if(safe<=0&&shield<=0){
+                    hurt();
+                    vx=-ex*3.5f;vz=-ez*3.5f;
+                    if(state==State.GROUND){state=State.JUMP;vy=1.65f;branch=-1;}
+                }
+                if(over)return;
+            }
+        }
     }
     void fire(){
         if(over||won||inside||shot>0||ammo<=0)return;
@@ -364,13 +426,15 @@ final class Forest extends Park {
         ux=tx;uz=tz;event=3;
     }
     boolean action(){
-        if(over){recover();return true;}
+        if(over){tumble=0;queued=low=false;recover();return true;}
+        if(tumble>0)return false;
         if(won){
+            for(int i=0;i<COUNT;i++){health[i]=maxLife(i);pushX[i]=pushZ[i]=up[i]=lift[i]=recoil[i]=0;}queued=low=false;
             super.action();grace=buffer=stun=cool=refill=treeGrip=0;foes[0][0]=29;foes[0][1]=5;enemyMask=spent=pack=0;armor=2;boss=5;ammo=8;
             rescued=crest=opened=tree=inside=cave=found=mission=doubled=false;branch=-1;
             shot=spin=slide=shield=notice=roll=0;return true;
         }
-        if(inside){inside=false;return true;}
+        if(inside){inside=false;cave=false;return true;}
         if(treeGrip>0)return false;
         if(tree){tree=false;state=State.FREEFALL;vy=3;airTime=0;return true;}
         if(state==State.GROUND){
@@ -422,15 +486,16 @@ final class Forest extends Park {
     float foeH(int i){return i==0?.62f+.17f*(float)Math.sin(clock*6):i==3?1.7f*(1+(float)Math.sin(clock*2))*.5f:0;}
     void hurt(){if(safe<=0&&shield<=0){safe=1.7f;blink=.4f;event=4;if(--hp<=0)over=true;}}
     void puff(float a,float b){dx=a;dz=b;dust=.42f;event=3;}
-    boolean hit(float a,float b,float height){
-        if(shot>0&&Math.hypot(sx-a,sz-b)<.56f&&Math.abs(sh-height-.32f)<.55f){shot=0;return true;}
-        return spin>0&&range(a,b)<1.17f&&Math.abs(h-height)<.9f;
-    }
     @Override void tick(float elapsed){
         float t=Math.min(.05f,elapsed);
         if(over||won)return;
         notice=Math.max(0,notice-t);
         if(inside)return;
+        if(freeze>0){freeze=Math.max(0,freeze-t);return;}
+        sparks=Math.max(0,sparks-t);tumble=Math.max(0,tumble-t);dodgeCooldown=Math.max(0,dodgeCooldown-t);
+        chain=Math.max(0,chain-t);
+        duck=Math.max(0,Math.min(1,duck+(low&&state==State.GROUND&&tumble==0&&spin==0?1:-1)*t*9));
+        if(spin==0&&queued){queued=false;attack();}
         grace=Math.max(0,grace-t);buffer=Math.max(0,buffer-t);
         blink=Math.max(0,blink-t);beat=Math.max(0,beat-t);
         if(ammo<3){refill+=t;if(refill>=2){ammo++;refill=0;}}else refill=0;
@@ -441,9 +506,6 @@ final class Forest extends Park {
         flash=Math.max(0,flash-t);impact=Math.max(0,impact-t*3);
         wind=.85f*(float)Math.sin(clock*.85);
         if(shot>0){shot-=t;sx+=ux*t*9;sz+=uz*t*9;}
-        for(int i=0;i<bugs.length;i++)if((kills&(1<<i))==0&&hit(bx(i),bugs[i][1],0)){
-            kills|=1<<i;puff(bx(i),bugs[i][1]);
-        }
         if(shield>0)safe=Math.max(.2f,safe);
         if(tree){
             clock=(clock+t)%300;
@@ -497,19 +559,11 @@ final class Forest extends Park {
             if(i==1&&buried())continue;
             if(i==2)f[0]=38+1.3f*(float)Math.sin(clock*2);
             if(i==4){f[0]=45+2.2f*(float)Math.sin(clock*1.9);f[1]=7+1.6f*(float)Math.sin(clock*3.8);}
-            float y=foeH(i);
-            boolean touch=range(f[0],f[1])<(i==4?.83f:.58f)&&Math.abs(h-y)<.48f;
-            boolean stomp=touch&&old>y+.22f&&oldV<0;
-            if(i==4&&stun>0||i==2&&cool>0)continue;
-            if(stomp||hit(f[0],f[1],y)){
-                puff(f[0],f[1]);
-                if(stomp){vy=4.4f;state=State.JUMP;canopy=0;}
-                if(i==4){beat=.2f;stun=.78f;if(--boss>0)continue;won=true;}
-                if(i==2&&--armor>0){cool=.6f;continue;}
-                enemyMask|=1<<i;
-            }else if(touch)hurt();
-            if(over)return;
         }
+        runPhase+=Math.hypot(x-oldX,z-oldZ)*4.5;
+        if(Math.hypot(inputX,inputZ)>.1f)foot=(float)Math.atan2(inputX,inputZ);
+        walkAngle=turn(walkAngle,foot,t*1.8f);
+        if(state!=State.CLIMB)contacts(old,t);
     }
     boolean rescued;
     float pulse(){float r=(clock%4)*2.1f;return r<3.6f?r:0;}

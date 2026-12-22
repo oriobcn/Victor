@@ -3,6 +3,31 @@ public final class PlaygroundPhysicsTest {
     static void check(boolean ok,String msg){if(!ok)throw new AssertionError(msg);}
     static void tick(PlaygroundPhysics p,int n){for(int i=0;i<n;i++)p.tick(.02f);}
     public static void main(String[] args){
+        Forest duel=new Forest();
+        duel.safe=100;duel.heading=1.570796f;
+        for(int n=0;n<4;n++){
+            duel.attack();
+            for(int j=0;j<52;j++){
+                duel.x=duel.mobX(0)-.81f;duel.z=duel.mobZ(0);
+                tick(duel,1);
+                if(j<5)check(duel.health[0]==4-n,"no early damage");
+            }
+            check(duel.health[0]==3-n,"single strike");
+            check(((duel.kills&1)!=0)==(n==3),"four hit defeat");
+            check(duel.lift[0]==0,"enemy gravity");
+        }
+        duel=new Forest();duel.safe=100;duel.heading=-1.57f;
+        duel.x=duel.mobX(0)-.95f;duel.z=5;duel.attack();tick(duel,15);check(duel.life(0)==4,"no rear hit");
+        duel.spin=.25f;duel.blade=1.57f;duel.h=2;duel.contacts(2,.01f);check(duel.life(0)==4,"no high hit");
+        duel.h=0;
+        for(int n=0;n<5;n++){
+            duel.x=duel.mobX(8)-.83f;duel.z=duel.mobZ(8);duel.spin=.225f;duel.struck=0;duel.recoil[8]=0;
+            duel.contacts(0,.01f);check(duel.life(8)==4-n,"armored health");
+        }
+        check((duel.enemyMask&4)!=0,"armor defeat");
+        duel=new Forest();duel.crouch(true);tick(duel,9);check(duel.duck>.9f,"crouch");
+        duel.crouch(false);duel.input(-1,0);duel.crouch(true);tick(duel,15);
+        check(duel.tumble>0&&duel.x<5&&Math.sin(duel.walkAngle)<-.9f,"roll left");
         Forest test=new Forest();
         test.x=32;test.z=7;test.h=2.7f;test.branch=0;
         tick(test,1);check(test.grace>0,"ledge grace");

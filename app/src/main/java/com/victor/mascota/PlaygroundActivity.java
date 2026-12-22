@@ -14,17 +14,17 @@ public class PlaygroundActivity extends Activity {
     private final Forest park=new Forest();private PlaygroundPhysics world;
     private final MotionController pose=new MotionController(new Random(117));
     private Stage stage;private Stick stick;private Button action;private TextView hint;
-    Button swipe,thrower,sound;
+    Button swipe,thrower,sound,lowKey;
     float cameraX=5,cameraZ=4.4f,rise,saveTimer;
     boolean paused;
     void pauseMenu(){
         if(paused)return;
-        paused=true;stick.reset();save();if(track!=null)track.pause();
+        paused=true;stick.reset();park.crouch(false);save();if(track!=null)track.pause();
         Forest a=park;
         String objective=a.won?"Has vencido al guardián":a.crest?"Salta las ondas del guardián y ataca entre golpes":a.opened?"Cruza el puente y trepa al roble. Entra en la casa de las copas.":a.keys==3?"Abre el cofre del sureste":"Busca las llaves del muro, la seta roja y el bosque";
         android.app.AlertDialog dialog=new android.app.AlertDialog.Builder(this)
           .setTitle("La senda del arce")
-          .setMessage(objective+"\n\n"+a.keys+"/3 llaves     "+a.coins+"/20 bellotas\n"+a.money()+" para gastar  ·  "+a.ammo+" disparos\n\nDesliza a la izquierda de la pantalla para moverte. Mantén el salto para llegar más alto.\n\nA · Saltar o interactuar\nX · Katana    B · Disparar")
+          .setMessage(objective+"\n\n"+a.keys+"/3 llaves     "+a.coins+"/20 bellotas\n"+a.money()+" para gastar  ·  "+a.ammo+" disparos\n\nDesliza a la izquierda de la pantalla para moverte. Mantén el salto para llegar más alto.\n\nA · Saltar o interactuar\nX · Katana    B · Disparar\nY · Agacharse o rodar en movimiento")
           .setPositiveButton("Seguir",null).setNegativeButton("Guardar y salir",(d,i)->finish()).create();
         dialog.setOnDismissListener(d->{paused=false;lastFrame=android.os.SystemClock.uptimeMillis();if(running&&!isFinishing())music();});
         dialog.show();
@@ -50,7 +50,8 @@ public class PlaygroundActivity extends Activity {
     @Override protected void onDestroy(){if(track!=null)track.release();if(tones!=null)tones.release();super.onDestroy();}
     void save(){
         Forest a=park;
-        getSharedPreferences("forest22",0).edit().putBoolean("mute",muted)
+        int bars=0;for(int i=0;i<10;i++)bars|=a.health[i]<<(3*i);
+        getSharedPreferences("forest22",0).edit().putInt("bars25",bars).putBoolean("mute",muted)
           .putInt("nuts",a.collected).putInt("keys",a.mask).putInt("kills",a.kills).putInt("foes",a.enemyMask)
           .putInt("pack",a.pack).putInt("spent",a.spent).putInt("hp",a.hp).putInt("ammo",a.ammo).putInt("boss",a.boss)
           .putBoolean("rescued",a.rescued).putBoolean("found",a.found).putBoolean("mission",a.mission).putBoolean("crest",a.crest).putBoolean("open",a.opened)
@@ -58,6 +59,7 @@ public class PlaygroundActivity extends Activity {
     }
     void restore(){
         android.content.SharedPreferences p=getSharedPreferences("forest22",0);Forest a=park;
+        int bars=p.getInt("bars25",-1);if(bars>=0)for(int i=0;i<10;i++)a.health[i]=(bars>>(3*i))&7;
         muted=p.getBoolean("mute",false);a.collected=p.getInt("nuts",0);a.coins=Integer.bitCount(a.collected);
         a.mask=p.getInt("keys",0);a.keys=Integer.bitCount(a.mask);a.kills=p.getInt("kills",0);a.enemyMask=p.getInt("foes",0);
         a.pack=p.getInt("pack",0);a.spent=p.getInt("spent",0);a.hp=p.getInt("hp",3);a.over=a.hp==0;
@@ -69,19 +71,20 @@ public class PlaygroundActivity extends Activity {
     }
     void controls(boolean gamepad){
         pad=gamepad;int vis=pad?View.GONE:View.VISIBLE;
-        stick.setVisibility(vis);action.setVisibility(vis);swipe.setVisibility(vis);thrower.setVisibility(vis);
+        stick.setVisibility(vis);action.setVisibility(vis);swipe.setVisibility(vis);thrower.setVisibility(vis);lowKey.setVisibility(vis);
     }
     void detect(){
         for(int id:InputDevice.getDeviceIds()){
             InputDevice device=InputDevice.getDevice(id);
             if(device!=null&&device.supportsSource(InputDevice.SOURCE_GAMEPAD)){controls(true);return;}
         }
-        if(pad){controls(false);park.input(0,0);}
+        if(pad){controls(false);park.crouch(false);park.input(0,0);}
     }
     void strike(){if(park.inside&&!park.cave)park.buy(1);else park.attack();}
     void shoot(){if(park.inside&&!park.cave)park.buy(2);else park.fire();}
     @Override public boolean dispatchKeyEvent(KeyEvent e){
         int k=e.getKeyCode();
+        if(k==KeyEvent.KEYCODE_BUTTON_Y){if(e.getRepeatCount()==0)park.crouch(e.getAction()==KeyEvent.ACTION_DOWN);return true;}
         if(k==KeyEvent.KEYCODE_BUTTON_START){if(e.getAction()==KeyEvent.ACTION_DOWN)pauseMenu();return true;}
         if(k!=KeyEvent.KEYCODE_BUTTON_A&&k!=KeyEvent.KEYCODE_BUTTON_X&&k!=KeyEvent.KEYCODE_BUTTON_B)return super.dispatchKeyEvent(e);
         if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0){
@@ -112,7 +115,7 @@ public class PlaygroundActivity extends Activity {
         }
         boolean shop=a.inside&&!a.cave;
         String t=shop?((a.pack&1)!=0?"Doble ✓":"Doble · 4"):"Katana",b=shop?((a.pack&2)!=0?"Pañuelo ✓":"Pañuelo · 2"):"Tiro · "+a.ammo;
-        boolean active=!a.over&&!a.won&&!a.cave;
+        boolean active=!a.over&&!a.won&&!(a.inside&&a.cave);lowKey.setEnabled(active&&!a.inside);
         swipe.setEnabled(active&&(!shop||(a.pack&1)==0));thrower.setEnabled(active&&(shop?(a.pack&2)==0:a.ammo>0));
         if(!t.contentEquals(swipe.getText()))swipe.setText(t);
         if(!b.contentEquals(thrower.getText()))thrower.setText(b);
@@ -171,6 +174,8 @@ public class PlaygroundActivity extends Activity {
             return true;
         });
         swipe=add(root,"Katana",122,38,74);thrower=add(root,"Tiro",24,103,94);
+        lowKey=add(root,"Agachar",122,103,74);
+        lowKey.setOnTouchListener((v,e)->{int k=e.getActionMasked();if(k==0)park.crouch(true);if(k==1||k==3)park.crouch(false);return true;});
         PressAction.bind(swipe,this::strike);PressAction.bind(thrower,this::shoot);
         sound=button("♪ On");sound.setPadding(0,0,0,0);
         FrameLayout.LayoutParams audioParams=new FrameLayout.LayoutParams(dp(72),dp(44),Gravity.TOP|Gravity.RIGHT);
@@ -184,7 +189,7 @@ public class PlaygroundActivity extends Activity {
         return b;
     }
     @Override protected void onResume(){super.onResume();music();detect();running=true;lastFrame=android.os.SystemClock.uptimeMillis();stage.postOnAnimation(frame);}
-    @Override protected void onPause(){save();if(track!=null)track.pause();running=false;if(stage!=null)stage.removeCallbacks(frame);world.input(0,0);if(stick!=null)stick.reset();super.onPause();}
+    @Override protected void onPause(){park.crouch(false);save();if(track!=null)track.pause();running=false;if(stage!=null)stage.removeCallbacks(frame);world.input(0,0);if(stick!=null)stick.reset();super.onPause();}
     private final class Stick extends View {
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);float x,z;int pointer=-1;float originX,originZ;
         Stick(Context c){super(c);setContentDescription("Joystick de cuatro direcciones");setClickable(true);}
@@ -212,11 +217,11 @@ public class PlaygroundActivity extends Activity {
     }
     private final class Stage extends View{
         final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.DITHER_FLAG);final Path path=new Path();
-        final PetService.PetView squirrel;
+
         final Bitmap mountains=BitmapFactory.decodeResource(getResources(),R.drawable.sumi);
         final RectF sky=new RectF();
         int petSize;
-        Stage(Context c){super(c);squirrel=new PetService.PetView(c,pose,null);pose.manual=true;pose.x=.5f;pose.y=1;}
+        Stage(Context c){super(c);pose.manual=true;pose.x=.5f;pose.y=1;}
         static final float DEPTH_SCALE=.34f;
         float unit(){return Math.min(getWidth()/6.65f,getHeight()/6.8f);}
         float worldX(float x){return getWidth()*.5f+(x-Math.max(3,Math.min(45,cameraX)))*unit();}
@@ -233,58 +238,112 @@ public class PlaygroundActivity extends Activity {
             p.setColor(0xfffff8e6);c.drawOval(x-r,y-r*.22f,x+r,y+r*.38f,p);
             c.drawCircle(x-r*.35f,y,r*.44f,p);c.drawCircle(x+r*.16f,y-r*.17f,r*.58f,p);c.drawCircle(x+r*.63f,y+r*.06f,r*.37f,p);
         }
+        final Bitmap[] sheets={BitmapFactory.decodeResource(getResources(),R.drawable.ink),BitmapFactory.decodeResource(getResources(),R.drawable.land),BitmapFactory.decodeResource(getResources(),R.drawable.hero),BitmapFactory.decodeResource(getResources(),R.drawable.turn)};
+        final Rect cell=new Rect();
+        final RectF dest=new RectF();
+        void stamp(Canvas c,int n,float x,float y,float w,float h){
+            int l=n%4*192,t=(n/4%4)*192;
+            cell.set(l,t,l+192,t+192);dest.set(x-w/2,y-h/2,x+w/2,y+h/2);
+            p.setShader(null);p.setStyle(Paint.Style.FILL);p.setFilterBitmap(true);
+            c.drawBitmap(sheets[n/16],cell,dest,p);
+        }
+        final int[] soles={184,176,178,171,170,187,152,166,171,185,187,168,187,187,187,176,187,187,187,187,187,187,187,187,187,187,187,187,187,174,187,172};
+        void fighter(Canvas c,float x,float y,float rim){
+            Forest a=park;
+            float dir=a.spin>0?a.blade:a.walkAngle;
+            float face=Math.sin(dir)<0?-1:1;
+            float angle=(float)Math.acos(Math.cos(dir));
+            int step=((int)(a.runPhase*1.6f))%4;
+            int id=32;
+            float size=1.76f,bob=.017f*(float)Math.sin(a.clock*4),twist=0,advance=0;
+            if(angle<1.17f||angle>1.97f){
+                id=48+(angle<.4f?0:angle<1.17f?1:angle<2.74f?2:3);
+                if(a.gait>.2f)id+=step==0?4:step==2?8:0;
+                if(id%4==0||id%4==3)face=1;
+            }else if(a.gait>.18f){
+                id=step==0?33:step==2?35:34;
+                bob=step%2==1?.17f:.085f;
+            }
+            if(a.duck>0){id=a.duck>.65f?61:60;bob=.13f*a.duck;}
+            if(a.landing>.25f&&a.state==PlaygroundPhysics.State.GROUND){id=a.landing>.6f?43:63;bob=.14f;}
+            if(a.state==PlaygroundPhysics.State.JUMP||a.state==PlaygroundPhysics.State.FREEFALL)id=a.vy>0?40:42;
+            if(a.state==PlaygroundPhysics.State.CLIMB){
+                id=rim>.88f?32:rim>.45f?47:rim>.04f?46:44+((int)(a.phase*1.1f)%2);
+                face=1;
+            }
+            if(a.state==PlaygroundPhysics.State.CHUTE){
+                id=46;float k=a.canopy;
+                for(int j=-1;j<=1;j+=2){
+                    p.setColor(0xff35231c);p.setStrokeWidth(.025f);c.drawLine(j*.25f,-1.34f,j*.95f*k,-2.14f,p);
+                }
+                stamp(c,30,0,-1.91f,2.52f*k,1.67f*k);
+            }
+            if(a.roll>0||a.tumble>0){
+                float phase=1-(a.tumble>0?a.tumble/.42f:a.roll/.48f);
+                id=phase<.12f?61:phase>.9f?63:62;
+                if(id==62){twist=360*(phase-.12f)/.78f;size=1.31f;bob=.05f;}
+            }
+            c.save();c.scale(face,1);
+            if(a.spin>0){
+                float q=1-a.spin/.42f;
+                id=q<.12f?36:q<.285f?37:q<.52f?38:q<.73f?39:q<.87f?63:60;
+                advance=.22f*(float)Math.sin(Math.PI*q);
+                bob=id==38?.31f:id==39?.20f:id==36?.13f:0;
+                size=id==38?2.16f:1.75f;
+                if(a.active()){
+                    p.setStyle(Paint.Style.STROKE);p.setColor(0xff971e14);p.setStrokeWidth(.069f);
+                    float sweep=(.30f-a.spin)/.155f;
+                    c.drawArc(-1.16f,-1.88f,1.56f,.44f,-117+106*sweep,89,false,p);
+                    p.setColor(0xffffecbc);p.setStrokeWidth(.031f);
+                    c.drawArc(-1.12f,-1.84f,1.52f,.40f,-118+106*sweep,88,false,p);
+                }
+            }
+            float ground=size*(.5f-soles[id-32]/192f);
+            float motion=id==34?-.095f:id==32?bob:0;
+            c.translate(advance,ground+motion);c.rotate(twist);
+            stamp(c,id,0,0,size,size);
+            if((a.pack&2)!=0&&id==32)stamp(c,10,-.084f,.09f,.19f,.19f);
+            c.restore();
+        }
+        void monsters(Canvas c){
+            Forest a=park;
+            for(int i=0;i<Forest.COUNT;i++){
+                if(a.gone(i))continue;
+                float x=a.mobX(i),z=a.mobZ(i)*DEPTH_SCALE,y=z-.92f*a.mobY(i);
+                if(Math.abs(x-cameraX)>10)continue;
+                float size=i==10?2.05f:i<6?1.18f:1.14f;
+                int id=i<6?0:i==8?7:i==9?3:i==10?4:i==6?1:2;
+                float base=i<6?.32f:i==8?.36f:.46f;
+                oval(c,0xff816f58,x,z,size*.39f,.075f);
+                if(i==9)fill(c,0xff443731,x-.01f,-5,x+.01f,y-.28f);
+                c.save();c.translate(x,y-size*base);c.scale(x<a.x?-1:1,1);
+                c.rotate(a.recoil[i]*64+3*(float)Math.sin(a.clock*10+i));
+                stamp(c,id,0,0,size,size);c.restore();
+                if(a.life(i)<a.maxLife(i)||i==10||a.range(x,a.mobZ(i))<2.7f){
+                    float w=i==10?1.48f:.91f,top=y-2*base*size-.22f;
+                    fill(c,0xff2a1c17,x-w/2-.025f,top-.026f,x+w/2+.025f,top+.085f);
+                    for(int j=0;j<a.life(i);j++)fill(c,a.recoil[i]>0?0xffffe39b:0xffe44529,x-w/2+w*j/a.maxLife(i),top,x-w/2+w*(j+1)/a.maxLife(i)-.016f,top+.06f);
+                }
+            }
+            if(a.sparks>0)for(int j=0;j<11;j++){
+                float len=(.21f-a.sparks)*(j%3+2),vx=(float)Math.cos(j*2.4),vy=(float)Math.sin(j*2.4),y=a.hitZ*.34f-a.hitH;
+                p.setColor(j%2==0?0xffffecb0:0xffb52c16);p.setStrokeWidth(.04f);
+                c.drawLine(a.hitX+vx*len*.52f,y+vy*len*.52f,a.hitX+vx*len,y+vy*len,p);
+            }
+        }
         void wall(Canvas c){
-            float l=worldX(PlaygroundPhysics.WALL_LEFT),r=worldX(PlaygroundPhysics.WALL_RIGHT),
-                bottom=worldY(PlaygroundPhysics.WALL_FRONT),top=bottom-verticalScale()*PlaygroundPhysics.WALL_HEIGHT;
-            float lip=dp(8),rad=dp(6);
-            p.setColor(0xff95816e);c.drawOval(l-dp(10),bottom-dp(3),r+dp(14),bottom+dp(15),p);
-            p.setShader(new LinearGradient(l,top,r,bottom,0xffb0a18a,0xff574c44,Shader.TileMode.CLAMP));
-            c.drawRoundRect(l,top,r,bottom,rad,rad,p);p.setShader(null);
-            p.setColor(0xff825e45);p.setStrokeWidth(dp(.9f));
-            int rows=7,cols=6;
-            for(int row=1;row<rows;row++){
-                float y=top+(bottom-top)*row/rows;c.drawLine(l,y,r,y,p);
-                float y2=top+(bottom-top)*(row+1)/rows;
-                for(int j=0;j<cols;j++){float x=l+(r-l)*(j+.5f*(row%2))/cols;if(x>l+dp(3)&&x<r-dp(3))c.drawLine(x,y,x,y2,p);}
-            }
-            p.setColor(0xff51443b);c.drawRoundRect(l-dp(3),top-lip,r+dp(3),top+dp(6),dp(5),dp(5),p);
-            // Holds in varied muted, tactile colours.
-            int[] colors={0xff42342b,0xffd5a750,0xff9f3427,0xff43372f};
-            for(int row=0;row<6;row++)for(int col=0;col<4;col++){
-                float x=l+(r-l)*(.13f+.24f*col+(row%2==0?.015f:-.015f));
-                float y=bottom-(row+.65f)*(bottom-top)/6.7f,radius=dp(3.2f);
-                p.setColor(0xff90583d);c.drawOval(x-radius,y-radius*.5f,x+radius,y+radius,p);
-                p.setColor(colors[(row+col)%colors.length]);c.drawOval(x-radius,y-radius*.8f,x+radius,y+radius*.55f,p);
-            }
+            float bottom=worldY(.85f),height=verticalScale()*2.35f;
+            for(int i=0;i<2;i++)stamp(c,16,worldX(3.575f+i*2.85f),bottom-height/2,unit()*3.04f,height*1.065f);
         }
         void oval(Canvas c,int color,float x,float y,float a,float b){
             p.setStyle(Paint.Style.FILL);p.setColor(color);c.drawOval(x-a,y-b,x+a,y+b,p);
         }
-        void cabin(Canvas c,float x,float y){
-            fill(c,0xff65372a,x-.86f,y-1.42f,x+.86f,y);
-            for(int j=0;j<7;j++)fill(c,j%2==0?0xff972618:0xffb13a22,x-.81f,y-1.34f+j*.19f,x+.81f,y-1.16f+j*.19f);
-            for(int k=0;k<2;k++){
-                float b=y-1.26f-k*.53f,r=1.28f-.39f*k;
-                path.reset();path.moveTo(x-r,b-.24f);path.quadTo(x-r*.63f,b,x,b-.75f);
-                path.quadTo(x+r*.63f,b,x+r,b-.24f);path.quadTo(x,b+.14f,x-r,b-.24f);
-                path.close();p.setColor(0xff231f20);c.drawPath(path,p);
-                fill(c,0xffae281b,x-r*.73f,b-.075f,x+r*.73f,b);
-            }
-            fill(c,0xff552f2c,x-.31f,y-.86f,x+.31f,y);
-            oval(c,0xff552f2c,x,y-.85f,.31f,.29f);
-            oval(c,0xffffda68,x+.19f,y-.44f,.05f,.05f);
-            for(int j=-1;j<=1;j+=2)oval(c,0xfffeea94,x+j*.56f,y-.68f,.15f,.22f);
-        }
+        void cabin(Canvas c,float x,float y){stamp(c,12,x,y-.92f,2.35f,2.1f);}
         void woods(Canvas c){
             Forest a=park;float t=a.clock;
             c.save();c.translate(worldX(0),worldY(0));c.scale(unit(),unit());
             cabin(c,3,7*DEPTH_SCALE);
-            oval(c,0xff805239,3.8f,2.1f,.33f,.42f);
-            for(int j=-1;j<=1;j+=2){
-                oval(c,0xffffd990,3.8f+j*.14f,2,.15f,.18f);
-                oval(c,0xff30213d,3.8f+j*.14f,2,.07f,.1f);
-            }
-            oval(c,0xfff19837,3.8f,2.16f,.06f,.09f);
+            stamp(c,5,3.98f,1.95f,1,1);
             if(cameraX>18){
                 fill(c,0xff384045,25.9f,-1.45f,28.1f,4.76f);
                 fill(c,0xff637680,26,-1.45f,28,4.76f);
@@ -297,81 +356,33 @@ public class PlaygroundActivity extends Activity {
                     float y=(i*.39f+t*1.6f)%6-1.4f;
                     oval(c,i%2==0?0xfff0ecdd:0xff9aafaf,26.12f+i*47%17*.1f,y,.115f,y<0?.36f:.035f);
                 }
-                for(int i=0;i<12;i++){
-                    float x=25.8f+i*.2f,y=2.38f+.11f*(float)Math.sin(i*.27f)+.024f*(float)Math.sin(t*4+i);
-                    fill(c,0xff663923,x,y-.45f,x+.2f,y+.46f);
-                    fill(c,0xff986142,x,y-.42f,x+.18f,y+.35f);
-                    oval(c,0xff7c4634,x+.09f,y-.33f,.035f,.035f);
-                }
+                stamp(c,21,27,-.67f,3.2f,2.5f);
+                stamp(c,20,27,2.38f+.03f*(float)Math.sin(t*3),2.85f,1.84f);
                 for(int j=0;j<2;j++){
                     float x=31+j*8;
                     oval(c,0xff917859,x,2.38f,1.27f,.26f);
-                    fill(c,0xff603a2c,x-.72f,-3.6f,x+.72f,2.38f);
-                    for(int i=0;i<7;i++)fill(c,i%2==0?0xff8a4c32:0xffa56336,x-.63f+i*.18f,-3.6f,x-.49f+i*.18f,2.32f);
-                    for(int k=0;k<8;k++)oval(c,0xffd69750,x+(k%2==0?.26f:-.26f),2.1f-k*.36f,.18f,.08f);
-                    for(int k=0;k<8;k++){
-                        float xx=x-2.6f+k*.75f,yy=-3.6f+.42f*(float)Math.cos(k*2);
-                        oval(c,0xff261f1e,xx,yy,1.28f,1.17f);
-                        oval(c,0xff84251a,xx,yy-.32f,1.19f,1);
-                        oval(c,0xffb53b22,xx-.18f,yy-.79f,.84f,.57f);
-                    }
+                    stamp(c,18,x,-.19f,3.7f,6.22f);
+                    stamp(c,19,x,-3.38f,7.15f,3.4f);
                 }
-                oval(c,0xff544b42,36,.65f,1.29f,1.38f);
-                oval(c,0xff1f1b1b,36,.65f,.81f,1.04f);
+                stamp(c,14,36,-.23f,2.6f,2.18f);
                 for(int i=0;i<5;i++){
                     float x=a.plank(i),y=2.38f-.92f*a.altitude(i);
                     if(i==4)cabin(c,x,y);
-                    fill(c,0xff62372c,x-.9f,y,x+.9f,y+.28f);
-                    for(int leaf=0;leaf<5;leaf++){
-                        float xx=x-.83f+leaf*.38f;
-                        oval(c,0xff772f1d,xx,y+.105f,.125f,.078f);
-                    }
-                    fill(c,i==2?0xffffca59:0xff603b27,x-.94f,y-.055f,x+.94f,y+.08f);
-                    for(int k=0;k<4;k++)oval(c,0xffb8753e,x-.71f+k*.45f,y+.17f,.12f,.044f);
+                    stamp(c,17,x,y+.18f,2.23f,1.93f);
                 }
-                float lx=a.logX();fill(c,0xff81402e,lx-.56f,3.36f,lx+.56f,3.82f);
-                oval(c,0xffffbd74,lx+.55f,3.59f,.14f,.23f);
-                oval(c,0xff904421,lx+.55f,3.59f+.11f*(float)Math.sin(t*9),.056f,.06f);
-                for(int i=0;i<5;i++){
-                    if((a.enemyMask&(1<<i))!=0||i==4&&!a.crest)continue;
-                    float x=a.foes[i][0],y=a.foes[i][1]*DEPTH_SCALE;
+                stamp(c,22,a.logX(),3.53f,1.32f,1.32f);
+                if(a.crest&&!a.won){
+                    int i=4;
                     if(i==4&&a.pulse()==0)oval(c,0xffff9960,45,2.38f,.55f,.15f);
                     if(i==4&&a.pulse()>0){
                         p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(.065f);p.setColor(0xffffb137);
                         float r=a.pulse();c.drawOval(45-r,2.38f-r*.34f,45+r,2.38f+r*.34f,p);
                         p.setStyle(Paint.Style.FILL);
                     }
-                    oval(c,0xff8b765f,x,y,.43f,.1f);
-                    if(i==1&&a.buried())continue;
-                    c.save();c.translate(x,y-a.foeH(i)-.29f);
-                    if(i==4){c.scale(1.75f+a.beat,1.75f-a.beat);fill(c,0xff4b283f,-.5f,-.71f,.5f,-.62f);fill(c,0xffff8158,-.5f,-.71f,-.5f+a.boss*.2f,-.62f);}
-                    if(i==3)fill(c,0xfffcf9e4,-.01f,-5,.01f,0);
-                    for(int j=-1;j<=1;j+=2){
-                        if(i==0)oval(c,0xffe8feff,j*.3f,-.23f+.12f*(float)Math.sin(t*32),.25f,.16f);
-                        if(i==3)for(int k=0;k<3;k++)oval(c,0xff3d264c,j*.4f,k*.15f-.12f,.17f,.045f);
-                        if(i==4)oval(c,0xffffca52,j*.29f,-.3f,.11f,.24f);
-                    }
-                    oval(c,0xff211d1a,0,0,.42f,.34f);
-                    oval(c,i==0?0xffce8831:i==1?0xffb66849:i==2?0xff655448:i==3?0xff372722:a.stun>0?0xffffecc4:0xff932615,0,-.04f,.37f,.29f);
-                    if(i==2)fill(c,0xff364356,-.4f,-.19f,.4f,-.11f);
-                    if(i==0)fill(c,0xff462a30,-.3f,.09f,.3f,.16f);
-                    for(int j=-1;j<=1;j+=2){
-                        p.setStrokeWidth(.087f);p.setColor(0xff171517);c.drawLine(j*.28f,-.12f,j*.07f,-.026f,p);
-                        p.setStrokeWidth(.035f);p.setColor(0xffffb440);c.drawLine(j*.24f,-.08f,j*.08f,-.018f,p);
-                        path.reset();path.moveTo(j*.23f,.13f);path.quadTo(j*.36f,.25f,j*.12f,.4f);path.lineTo(j*.16f,.16f);path.close();p.setColor(0xff1d1817);c.drawPath(path,p);
-                    }
-                    if(i==1)oval(c,0xffffae94,0,.12f,.12f,.09f);
-                    c.restore();
                 }
             }
-            if(a.crest&&!a.rescued){
-                float fx=40.5f,fy=1.05f+.08f*(float)Math.sin(t*5);
-                oval(c,0xff201c19,fx,fy,.32f,.27f);
-                oval(c,0xffc7b695,fx-.04f,fy-.03f,.25f,.2f);
-                oval(c,0xffffbf42,fx+.27f,fy,.14f,.065f);
-                oval(c,0xff202438,fx+.12f,fy-.06f,.045f,.055f);
-                oval(c,0xff65443a,fx-.24f,fy+.11f*(float)Math.sin(t*12),.19f,.12f);
-            }
+            if(a.crest&&!a.rescued)stamp(c,6,40.5f,1.05f+.08f*(float)Math.sin(t*5),1.25f,1.25f);
+            monsters(c);
             if(a.shot>0){oval(c,0xff914421,a.sx,a.sz*DEPTH_SCALE-a.sh*.92f,.17f,.14f);oval(c,0xffffd24a,a.sx,a.sz*DEPTH_SCALE-a.sh*.92f,.125f,.1f);}
             for(int i=0;i<20;i++){
                 float xx=(t*.42f+i*5.31f)%12-6,yy=(t*.69f+i*.87f)%7-5;
@@ -391,7 +402,7 @@ public class PlaygroundActivity extends Activity {
             c.drawColor(park.cave?0xff2b2524:0xff663e34);
             for(int i=0;i<12;i++)fill(c,park.cave?0xff53463f:0xff87523e,i*w/12,0,(i+1)*w/12-3,h);
             oval(c,0xff392a38,w*.5f,h*.58f,w*.46f,h*.25f);
-            oval(c,park.cave?0xff72ecd9:0xffffce62,w*.5f,h*.39f,dp(26),dp(26));
+            stamp(c,park.cave?8:5,w*.5f,h*.35f,h*.24f,h*.24f);
             p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(15));p.setColor(0xffffefc5);
             c.drawText(park.cave?"Cristal de protección":"El refugio del búho",w*.5f,h*.51f,p);
             p.setTextSize(dp(12));
@@ -406,16 +417,11 @@ public class PlaygroundActivity extends Activity {
             p.setShader(new LinearGradient(0,0,0,14,0xffc7b598,0xffdfc79e,Shader.TileMode.CLAMP));
             c.drawRect(0,0,48,14,p);p.setShader(null);
             float view=getWidth()/(2*u)+1.4f;
-            for(int i=0;i<440;i++){
+            for(int i=0;i<80;i++){
                 float xx=(i*173%479)*.1f,zz=(i*83%137)*.1f;
                 if(Math.abs(xx-cameraX)>view)continue;
-                oval(c,0xff726045,xx,zz,.125f,.068f);
-                if(i%4==0){
-                    float shift=.046f*(float)Math.sin(a.clock*2+i);
-                    oval(c,0xff584530,xx,zz-.19f,.032f,.21f);
-                    oval(c,i%3==0?0xffffeb98:0xffffcad5,xx+shift,zz-.4f,.095f,.19f);
-                    oval(c,0xffe98532,xx+shift,zz-.38f,.04f,.084f);
-                }
+                c.save();c.translate(xx,zz);c.scale(1,1/DEPTH_SCALE);
+                stamp(c,i%5==0?27:i%3==0?25:28,0,0,.49f,.49f);c.restore();
             }
             for(int layer=0;layer<2;layer++)for(int i=0;i<=240;i++){
                 float xx=i*.2f;if(Math.abs(xx-cameraX)>view)continue;
@@ -423,12 +429,12 @@ public class PlaygroundActivity extends Activity {
                 oval(c,layer==0?0xff9f896e:0xffefdcc0,xx,zz,.69f,layer==0?1.09f:.89f);
                 if(layer==1&&i%3==0)oval(c,0xffffdfa1,xx-.39f,zz+.62f,.13f,.069f);
             }
-            for(int i=0;i<48;i++){
-                if(Math.abs(i-cameraX)>view)continue;
-                for(int k=0;k<8;k++){
-                    float xx=i+k*.13f,yy=(float)Math.sin(i*37+k*47)*.34f;
-                    oval(c,k%3==0?0xff3f3933:0xff675b4e,xx,yy,.17f,.12f);
-                }
+            for(int i=0;i<48;i++)if(Math.abs(i-cameraX)<view){
+                float pathZ=i<26?7-2.6f*(float)Math.cos((i-5)*.37):7+1.35f*(float)Math.sin((i-28)*.68);
+                stamp(c,29,i,pathZ,1.23f,1.75f);
+                stamp(c,24,i,-.39f,1.33f,1.82f);
+                if(i%8==0)stamp(c,15,i,-2.8f,3,7);
+                if(i%4==1)stamp(c,26,i,0,.86f,2.7f);
             }
             for(int j=0;j<3;j++){
                 c.save();
@@ -444,84 +450,32 @@ public class PlaygroundActivity extends Activity {
             }
             for(int row=0;row<12;row++)for(int k=0;k<48;k++){if(Math.abs(k-cameraX)>view||worldY(14+row*1.35f)>getHeight()+u)continue;
                 float xx=k+.32f*(row%2),zz=15.35f+row*1.35f+.24f*(float)Math.sin(k*7.5+row);
-                oval(c,0xff332c28,xx,zz,.89f,1.4f);
-                oval(c,0xff4b4036,xx,zz-.19f,.8f,1.16f);
-                oval(c,0xff73523d,xx-.2f,zz-.56f,.42f,.34f);
+                stamp(c,23,xx,zz+1.55f,1.84f,4.7f);
             }
             c.restore();wall(c);
             c.save();c.translate(worldX(0),worldY(0));c.scale(u,u);
             for(float[] g:a.gates){
                 float x=g[0],y=g[1]*DEPTH_SCALE;
-                oval(c,0xff978368,x,y,.61f,.13f);
-                for(int j=-1;j<=1;j+=2)fill(c,0xffa6291c,x+j*.58f-.07f,y-1.57f,x+j*.58f+.07f,y);
-                fill(c,0xffb83621,x-.8f,y-1.28f,x+.8f,y-1.17f);
-                fill(c,0xff1d1817,x-.95f,y-1.61f,x+.95f,y-1.48f);
-                oval(c,0xff201c19,x,y-.43f,.52f,.73f);
-                oval(c,0xffd5a750,x,y-.43f,.44f,.65f);
-                oval(c,0xff2f2625,x,y-.43f,.34f,.55f);
-                for(int j=0;j<8;j++){double t=a.clock*2+j*.785;oval(c,0xffffefa8,x+.28f*(float)Math.cos(t),y-.43f+.41f*(float)Math.sin(t),.046f,.046f);}
+                stamp(c,13,x,y-.83f,1.96f,1.96f);
+                for(int j=0;j<8;j++){double t=a.clock*2+j*.785;oval(c,0xffffefa8,x+.28f*(float)Math.cos(t),y-.53f+.41f*(float)Math.sin(t),.046f,.046f);}
             }
-            for(float[] g:a.pads){
-                float x=g[0],y=g[1]*DEPTH_SCALE;
-                oval(c,0xff978368,x,y,.61f,.13f);
-                oval(c,0xff628952,x,y,.48f,.12f);
-                fill(c,0xffffe8ae,x-.2f,y-.34f,x+.2f,y);
-                oval(c,0xffad3539,x,y-.33f,.54f,.24f);
-                oval(c,0xffb82416,x,y-.39f,.53f,.24f);
-                for(int j=-1;j<=1;j++)oval(c,0xffffecc8,x+j*.31f,y-.46f+j*j*.1f,.086f,.063f);
-            }
+            for(float[] g:a.pads)stamp(c,11,g[0],g[1]*DEPTH_SCALE-.33f,1.04f,.93f);
             for(int i=0;i<a.nuts.length;i++)if((a.collected&(1<<i))==0){
-                float x=a.nuts[i][0],y=a.nuts[i][1]*DEPTH_SCALE-.23f+.04f*(float)Math.sin(a.clock*4+i);
+                float x=a.nuts[i][0],y=a.nuts[i][1]*DEPTH_SCALE-.28f+.04f*(float)Math.sin(a.clock*4+i);
                 double angle=a.clock*Math.PI*1.2+i*.73;
-                float side=(float)Math.sin(angle),front=(float)Math.cos(angle);
-                float width=(float)Math.sqrt(.23f+.77f*front*front);
-                c.save();c.translate(x,y);c.scale(width,1);
-                oval(c,0xff9a4f26,0,0,.17f,.21f);
-                oval(c,front>0?0xffffbd30:0xffffa324,0,0,.14f,.18f);
-                oval(c,0xffffda58,-.025f,0,.105f,.15f);
-                oval(c,0xffffffe0,.095f*side,-.01f,.018f+.029f*Math.abs(front),.074f);
-                oval(c,0xff804223,0,-.14f,.185f,.083f);
-                oval(c,0xffad6032,0,-.164f,.154f,.046f);
-                c.restore();
-                oval(c,0xff623d24,x+.027f*side,y-.225f,.023f,.047f);
-                oval(c,0xff347647,x+.087f*side,y-.26f,.025f+.057f*Math.abs(side),.036f);
-            }
-            for(int i=0;i<a.bugs.length;i++)if((a.kills&(1<<i))==0){
-                float x=a.bx(i),y=a.bugs[i][1]*DEPTH_SCALE;
-                oval(c,0xff826e56,x,y,.54f,.09f);
-                c.save();c.translate(x,y);
-                c.scale((float)Math.cos(a.clock*1.6+i)>0?1:-1,1);
-                for(int k=-1;k<=1;k++){
-                    float foot=.3f*k+.06f*(float)Math.sin(a.clock*9+k*2);
-                    p.setColor(0xff171619);p.setStrokeWidth(.04f);
-                    c.drawLine(.16f*k,-.23f,foot,-.19f,p);c.drawLine(foot,-.19f,foot+.07f,0,p);
-                }
-                oval(c,0xff181618,-.08f,-.32f,.41f,.235f);
-                oval(c,0xffb78840,-.11f,-.39f,.32f,.143f);
-                oval(c,0xff332d2c,-.12f,-.377f,.30f,.135f);
-                oval(c,0xff141214,.27f,-.327f,.19f,.17f);
-                oval(c,0xffff5d23,.32f,-.36f,.044f,.028f);
-                for(int k=0;k<2;k++){
-                    float z=-.34f-.11f*k;
-                    path.reset();path.moveTo(.36f,z);path.quadTo(.72f,z,.62f,z-.24f);
-                    path.quadTo(.83f,z+.06f,.34f,z+.063f);path.close();p.setColor(0xff241c1a);c.drawPath(path,p);
-                }c.restore();
+                c.save();c.translate(x,y);c.scale((float)Math.cos(angle)<0?-1:1,1);
+                stamp(c,10,0,0,.58f*(.36f+.64f*Math.abs((float)Math.cos(angle))),.53f);c.restore();
             }
             if(a.dust>0)for(int j=0;j<12;j++){
                 float t=1-a.dust/.42f;
                 oval(c,0xffffe5b6,a.dx+(j%2==0?1:-1)*t*(.9f+j*.14f),a.dz*DEPTH_SCALE-t*(.3f+j%3*.15f),a.dust*.4f,a.dust*.32f);
             }
             float cx=22,cy=11*DEPTH_SCALE;
-            fill(c,0xff734125,cx-.6f,cy-.79f,cx+.6f,cy);
-            fill(c,0xffc87638,cx-.52f,cy-.72f,cx+.52f,cy-.06f);
-            fill(c,0xffffcf55,cx-.6f,cy-.53f,cx+.6f,cy-.4f);
-            fill(c,0xff613533,cx-.11f,cy-.53f,cx+.11f,cy-.28f);
+            stamp(c,8,cx,cy-.41f,1.34f,1.34f);
             if(park.opened)for(int j=-4;j<=4;j++)oval(c,0xffffdf54,cx+j*.13f,cy-1.5f+j*j*.04f,.14f,.14f);
             for(int i=0;i<3;i++)if((a.mask&(1<<i))==0){
                 float[] g=a.goals[i];float x=g[0],y=g[1]*DEPTH_SCALE-g[2]*verticalScale()/u-.44f+.06f*(float)Math.sin(a.clock*3);
-                fill(c,0xff985326,x-.08f,y,x+.08f,y+.43f);fill(c,0xffffd446,x-.05f,y,x+.05f,y+.4f);
-                fill(c,0xffffd446,x,y+.27f,x+.19f,y+.39f);
-                oval(c,0xffad6527,x,y,.24f,.24f);oval(c,0xffffe255,x,y,.2f,.2f);oval(c,0xff9b542b,x,y,.09f,.09f);
+                stamp(c,9,x,y,.91f,.91f);
             }
             if(a.safe>0&&a.h<.2f)oval(c,a.blink>0?0xffe65242:0xffffdf72,a.x,a.z*DEPTH_SCALE,.66f,.18f);
             c.restore();
@@ -530,7 +484,7 @@ public class PlaygroundActivity extends Activity {
             int w=getWidth(),h=getHeight();if(w<10||h<10)return;
 
             int next=(int)(unit()*2.48f);
-            if(next!=petSize){petSize=next;squirrel.layout(0,0,next,next);}
+            petSize=next;
             float day=.5f+.5f*(float)Math.cos(world.clock*Math.PI/50);
             c.drawColor(0xfff0dfc7);
             float bh=Math.max(h*.58f,w*.37f),bw=bh*3;
@@ -556,34 +510,12 @@ public class PlaygroundActivity extends Activity {
             float sy=park.branch>=0?gy-alt:rim>.65f?top-dp(4):worldY(world.z);
             if(!park.tree&&park.h>0&&park.x>29)for(int j=4;j>=0;j--)if(Math.abs(park.x-park.plank(j))<.88f&&Math.abs(park.z-7)<.82f&&park.h>=park.altitude(j)){sy=worldY(7)-verticalScale()*park.altitude(j);break;}
             p.setColor(rim>.65f||park.branch>=0?0xff97643b:0xff978368);c.drawOval(gx-shadow,sy-dp(4),gx+shadow,sy+dp(7),p);
-            pose.heading=world.state==PlaygroundPhysics.State.CLIMB?world.heading-rim*.36f:world.heading;
-            squirrel.rim=rim;squirrel.inertia=(park.drag-park.vx)*.105f;
-            squirrel.cut=park.spin;
-            squirrel.balance=park.branch<0?0:Math.min(1,Math.max(0,(Math.abs(park.x-park.plank(park.branch))-.52f)*3));
-            pose.heading+=squirrel.balance*.18f*(float)Math.sin(world.clock*8);
-            squirrel.fall=Math.min(1,Math.max(0,(1-world.vy)*.38f));
-            squirrel.handLevel=(gy-alt-top)*3.6f/petSize;
-            pose.phase=world.phase;pose.gait=world.gait;pose.animationClock=world.clock;
-            pose.landing=Math.max(park.slide>0?.87f:0,world.landing*(.44f+park.impact*.56f));pose.climbPose=world.state==PlaygroundPhysics.State.CLIMB?1-Math.max(0,(rim-.65f)/.35f):0;
-            pose.activity=world.state==PlaygroundPhysics.State.CHUTE||world.canopy>.001f?MotionController.Activity.PARACHUTE:MotionController.Activity.NONE;
-            pose.scene=world.state==PlaygroundPhysics.State.CHUTE?MotionController.Scene.PARACHUTE_DROP:MotionController.Scene.PARACHUTE_LAND;
-            pose.parachute=world.canopy;squirrel.externalAirPose=(world.state==PlaygroundPhysics.State.JUMP||world.state==PlaygroundPhysics.State.FREEFALL)?1:0;
-            if(park.spin>0){
-                p.setStyle(Paint.Style.STROKE);p.setColor(0xffbd2013);p.setStrokeWidth(unit()*.065f);
-                c.drawArc(gx-unit(),gy-alt-unit()*.68f,gx+unit(),gy-alt,park.spin*1000,196,false,p);
-                p.setStyle(Paint.Style.FILL);
-            }
+            c.save();c.translate(gx,gy-alt);c.scale(unit(),unit());fighter(c,gx,gy,rim);c.restore();
             if(park.flash>0||park.shield>0||park.blink>0){
                 for(int i=0;i<10;i++){
                     double a=i*.628+world.clock*3;float r=unit()*(park.flash>0?1.5f-park.flash*2:.83f);
                     oval(c,park.blink>0?0xffea5446:park.flash>0?0xffffe369:0xff88ffff,gx+r*(float)Math.cos(a),gy-alt-unit()*.61f+r*(float)Math.sin(a),dp(2),dp(2));
                 }
-            }
-            c.save();if(park.roll>0)c.rotate(360*park.roll/.48f,gx,gy-alt-unit()*.63f);c.translate(gx-petSize/2f,gy-alt-petSize+dp(1));squirrel.draw(c);c.restore();
-            if((park.pack&2)!=0){
-                float scarfY=gy-alt-unit()*.72f;
-                for(int i=1;i<8;i++)oval(c,0xffc72b41,gx-i*unit()*.068f*(float)Math.sin(pose.heading),scarfY+i*unit()*.021f+unit()*.04f*(float)Math.sin(i+world.clock*8),unit()*.067f,unit()*.054f);
-                oval(c,0xffec3646,gx,scarfY,unit()*.24f,unit()*.07f);
             }
         }
     }
