@@ -10,15 +10,16 @@ final class MotionController {
     static final float AUTO_SPEED_DP = 35f, MANUAL_SPEED_DP = 90f, JUMP_SECONDS = .70f;
     enum Scene { PAUSE, WALK, CHAIR_IN, SIT_DOWN, SITTING, STAND_UP, CHAIR_OUT,
                  ROCKET_IN, BOARD, FLY, LAND, DISEMBARK, ROCKET_OUT, MINI_IN, MINI_ACTIVE, MINI_OUT, DOOR_IN, DOOR_APPROACH, DOOR_ENTER, DOOR_TRANSFER, DOOR_REAPPEAR, DOOR_EXIT, DOOR_OUT }
-    enum Activity { NONE, CHAIR, ROCKET, SKATE, BUBBLES, DANCE, TELESCOPE, NAP, PRESENT, ACORN, FISH, UMBRELLA, DRUM, PAINT, KITE, WAVE, BIKE, BALLOON, DOOR, RAIN }
+    enum Activity { NONE, CHAIR, ROCKET, SKATE, BUBBLES, DANCE, TELESCOPE, NAP, PRESENT, ACORN, FISH, UMBRELLA, DRUM, PAINT, KITE, WAVE, BIKE, BALLOON, DOOR, RAIN, SCOOTER }
     final Random random;
-    float x=.5f, y=.55f, heading, phase, gait, lift, landing;
+    float x=.5f, y=.55f, heading, phase, gait, lift, landing, animationClock, ridePhase, turnLean;
+    private float travelYaw;
     float chair, seated, rocket, riding, flame, mini, miniProgress;
     float doorX,doorY,doorAlpha,doorOpen,petVisible=1;
     private float doorStartX,doorStartY,doorExitX,doorExitY;
     Activity activity=Activity.NONE;
     private Activity lastActivity=Activity.NONE;
-    private final ArrayList<Activity> bag=new ArrayList<>(Arrays.asList(Activity.CHAIR,Activity.ROCKET,Activity.SKATE,Activity.BUBBLES,Activity.DANCE,Activity.TELESCOPE,Activity.NAP,Activity.PRESENT,Activity.ACORN,Activity.FISH,Activity.UMBRELLA,Activity.DRUM,Activity.PAINT,Activity.KITE,Activity.WAVE,Activity.BIKE,Activity.BALLOON,Activity.DOOR,Activity.RAIN));
+    private final ArrayList<Activity> bag=new ArrayList<>(Arrays.asList(Activity.CHAIR,Activity.ROCKET,Activity.SKATE,Activity.BUBBLES,Activity.DANCE,Activity.TELESCOPE,Activity.NAP,Activity.PRESENT,Activity.ACORN,Activity.FISH,Activity.UMBRELLA,Activity.DRUM,Activity.PAINT,Activity.KITE,Activity.WAVE,Activity.BIKE,Activity.BALLOON,Activity.DOOR,Activity.RAIN,Activity.SCOOTER));
     private PetBrain.Mood mood=PetBrain.Mood.CURIOSA;
     private Activity favorite=Activity.NONE;
     private int bagIndex;
@@ -42,7 +43,7 @@ final class MotionController {
 
     private void clearActivity(){
         chair=seated=rocket=riding=flame=mini=miniProgress=doorAlpha=doorOpen=0;
-        petVisible=1;
+        petVisible=1;ridePhase=0;
         activity=Activity.NONE;
     }
     void setQuiet(boolean enabled){
@@ -90,7 +91,7 @@ final class MotionController {
         }
     }
 
-    boolean isMiniRide(){return activity==Activity.SKATE||activity==Activity.BIKE||activity==Activity.BALLOON;}
+    boolean isMiniRide(){return activity==Activity.SKATE||activity==Activity.BIKE||activity==Activity.BALLOON||activity==Activity.SCOOTER;}
     void setInput(float vx,float vy){
         if(!manual)return;
         float length=(float)Math.hypot(vx,vy);
@@ -255,6 +256,7 @@ final class MotionController {
 
     void tick(float elapsed,float width,float height,float density){
         float dt=clamp(elapsed,0,.05f);
+        animationClock=(animationClock+dt)%300f;
         width=Math.max(1,width);height=Math.max(1,height);
         float oldX=x,oldY=y;
         if(!manual)autoScene(dt,width,height);
@@ -270,16 +272,32 @@ final class MotionController {
         if(!manual&&scene==Scene.WALK&&(sceneTime>=sceneLength||!moving||
                 (vx<0&&x<=0)||(vx>0&&x>=1)||(vy<0&&y<=0)||(vy>0&&y>=1)))pauseAfterWalk();
         float target=moving?(float)Math.atan2(actualX,actualY):0;
-        boolean travelling=(activity==Activity.ROCKET&&(scene==Scene.BOARD||scene==Scene.FLY))||
-            (isMiniRide()&&(scene==Scene.MINI_IN||scene==Scene.MINI_ACTIVE));
+        // The entire vehicle and rider share this single, continuous yaw. It is
+        // predicted through boarding, follows real velocity in motion, and holds
+        // its last value through landing/dismounting instead of snapping.
+        boolean travelling=(activity==Activity.ROCKET&&rocket>0)||
+            (isMiniRide()&&mini>0);
         boolean doorWalking=scene==Scene.DOOR_APPROACH||scene==Scene.DOOR_EXIT;
-        if(travelling)target=Math.hypot(rideX,rideY)>.012?(float)Math.atan2(rideX,rideY):rocketDirection*(float)Math.PI/2f;
+        if(travelling){
+            if(scene==Scene.ROCKET_IN||scene==Scene.BOARD||scene==Scene.MINI_IN)
+                travelYaw=(float)Math.atan2((flightEndX-flightStartX)*width,(flightEndY-flightStartY)*height);
+            double distance=Math.hypot(rideX,rideY);
+            if(distance>.012){
+                travelYaw=(float)Math.atan2(rideX,rideY);
+                ridePhase=(ridePhase+(float)distance/Math.max(1,density*14f))%125.6637f;
+            }
+            target=travelYaw;
+        }
         if(doorWalking&&Math.hypot(rideX,rideY)>.012)target=(float)Math.atan2(rideX,rideY);
         if(activity==Activity.CHAIR&&chair>.02f)target=(float)Math.PI/2f;
         if(activity==Activity.DANCE&&mini>0)target=(float)Math.sin(miniProgress*Math.PI*6)*.45f*mini;
         if(activity==Activity.TELESCOPE&&mini>0)target=.38f*mini;
         if(activity==Activity.BUBBLES&&mini>0)target=.18f*mini;
-        heading=angleTowards(heading,target,dt*5.2f);
+        float previous=heading;
+        heading=angleTowards(heading,target,dt*(travelling?4.8f:6.4f));
+        float delta=(float)Math.atan2(Math.sin(heading-previous),Math.cos(heading-previous));
+        float desiredLean=dt>0?clamp(delta/dt*.024f,-.11f,.11f):0;
+        turnLean+=(desiredLean-turnLean)*Math.min(1,dt*8f);
         float targetGait=doorWalking?.85f:moving?clamp((float)Math.hypot(vx,vy),0,1):0;
         gait+=(targetGait-gait)*Math.min(1,dt*11);
         phase=(phase+dt*(manual?9f:6.8f)*gait)%6.2831855f;

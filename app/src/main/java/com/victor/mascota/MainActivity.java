@@ -35,7 +35,7 @@ public class MainActivity extends Activity {
         l.setOrientation(LinearLayout.VERTICAL);
         l.setPadding(dp(20),dp(26),dp(20),dp(26));l.setBackgroundColor(0xff182230);
         l.addView(text("Mascota Viva",28,0xffffdca5));
-        TextView desc=text("Una pequeña ardilla curiosa con 19 aventuras, recuerdos de tus órdenes y estados de ánimo. Puedes hablarle o dejarla explorar.",16,0xffe6edf7);
+        TextView desc=text("Una pequeña ardilla curiosa con 20 aventuras, recuerdos de tus órdenes y estados de ánimo. Puedes hablarle o dejarla explorar.",16,0xffe6edf7);
         desc.setPadding(0,dp(9),0,dp(14));l.addView(desc);
         stats=text("",13,0xffabdcd6);stats.setPadding(0,0,0,dp(12));l.addView(stats);
         EditText command=new EditText(this);command.setSingleLine(true);command.setTextColor(Color.WHITE);
